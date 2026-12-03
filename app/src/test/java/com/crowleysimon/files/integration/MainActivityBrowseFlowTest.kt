@@ -99,6 +99,38 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
     }
 
     @Test
+    fun callWhileTheSearchFieldIsFocusedIsConsumedAndStaysInert() {
+        waitForText("one.txt")
+        focusHome()
+        dispatchHardware(android.view.KeyEvent.KEYCODE_POUND)
+        waitForTag("search-field")
+        composeRule.onNodeWithTag("search-field").requestFocus()
+        composeRule.waitForIdle()
+
+        listOf(
+            android.view.KeyEvent.KEYCODE_CALL,
+            android.view.KeyEvent.KEYCODE_STAR,
+            android.view.KeyEvent.KEYCODE_POUND,
+        ).forEach { keyCode ->
+            var consumed = false
+            composeRule.runOnUiThread {
+                val now = android.os.SystemClock.uptimeMillis()
+                consumed = composeRule.activity.dispatchKeyEvent(
+                    android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0),
+                )
+            }
+            composeRule.runOnUiThread {
+                val now = android.os.SystemClock.uptimeMillis()
+                composeRule.activity.dispatchKeyEvent(
+                    android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, keyCode, 0),
+                )
+            }
+            composeRule.waitForIdle()
+            assertTrue("$keyCode with the search field focused must be consumed by the field", consumed)
+        }
+    }
+
+    @Test
     fun searchQueryIsDiscardedAfterLeavingTheScreen() {
         waitForText("one.txt")
         focusHome()

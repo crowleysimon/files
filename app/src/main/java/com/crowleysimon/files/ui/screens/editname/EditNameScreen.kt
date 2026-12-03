@@ -170,6 +170,10 @@ fun EditNameScreen(
                                 if (isInitialPress(event.nativeKeyEvent.repeatCount)) submit()
                                 true
                             }
+                            // Call, *, and # are disabled in text fields (family guidelines
+                            // §1): consume them so the hardware-global action cannot leak to
+                            // the platform while the field owns focus.
+                            Key.Call, Key.Multiply, Key.Pound -> true
                             else -> false
                         }
                     }
