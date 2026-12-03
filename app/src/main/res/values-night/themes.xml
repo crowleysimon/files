@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Same parent as day mode on purpose: changing parents between modes
+         is how an unwanted ActionBar appears at night (family guideline §13). -->
+    <style name="Theme.Files" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/files_background</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+</resources>

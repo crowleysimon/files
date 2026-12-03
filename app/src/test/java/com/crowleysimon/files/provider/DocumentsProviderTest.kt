@@ -1,0 +1,126 @@
+package com.crowleysimon.files.provider
+
+import android.app.AppOpsManager
+import android.provider.DocumentsContract.Document
+import com.crowleysimon.files.domain.MimeTypes
+import com.crowleysimon.files.domain.StorageRoot
+import com.crowleysimon.files.testing.FakeStorageLocations
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileNotFoundException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowEnvironment
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class DocumentsProviderTest {
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    @Test
+    fun exposesStorageRootsAndChildDocuments() {
+        val root = temp.newFolder("storage")
+        val folder = File(root, "Documents").apply { mkdir() }
+        File(folder, "note.txt").writeText("hello")
+        val provider = provider(root)
+
+        provider.queryRoots(null).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(1, cursor.count)
+            assertEquals("Internal", cursor.getString(cursor.getColumnIndexOrThrow(android.provider.DocumentsContract.Root.COLUMN_TITLE)))
+        }
+
+        provider.queryChildDocuments(DocumentIds.encode(root.path), null, null as String?).use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("Documents", cursor.getString(cursor.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME)))
+        }
+    }
+
+    @Test
+    fun returnsNoRootsWithoutAllFilesAccess() {
+        val root = temp.newFolder("storage")
+        val provider = provider(root)
+        setAllFilesAccess(AppOpsManager.MODE_IGNORED)
+
+        provider.queryRoots(null).use { cursor ->
+            assertEquals(0, cursor.count)
+            assertFalse(cursor.moveToFirst())
+        }
+    }
+
+    @Test
+    fun searchFindsDescendantsAndDocumentTypeIsCorrect() {
+        val root = temp.newFolder("storage")
+        val folder = File(root, "Notes").apply { mkdir() }
+        val note = File(folder, "note.txt").apply { writeText("hello") }
+        val provider = provider(root)
+
+        provider.querySearchDocuments(DocumentIds.encode(root.path), "note.txt", null).use { cursor ->
+            assertEquals(1, cursor.count)
+            assertTrue(cursor.moveToFirst())
+            assertEquals(
+                note.path,
+                DocumentIds.decode(cursor.getString(cursor.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID))),
+            )
+        }
+
+        assertEquals(MimeTypes.forName(note.name), provider.getDocumentType(DocumentIds.encode(note.path)))
+        assertEquals(MimeTypes.DIRECTORY, provider.getDocumentType(DocumentIds.encode(folder.path)))
+        assertTrue(provider.isChildDocument(DocumentIds.encode(root.path), DocumentIds.encode(note.path)))
+        assertFalse(provider.isChildDocument(DocumentIds.encode(folder.path), DocumentIds.encode(root.path)))
+    }
+
+    @Test
+    fun readsFilesAndRejectsWritesOutsideRoots() {
+        val root = temp.newFolder("storage")
+        val note = File(root, "note.txt").apply { writeText("hello") }
+        val provider = provider(root)
+
+        provider.openDocument(DocumentIds.encode(note.path), "r", null).use { descriptor ->
+            val text = FileInputStream(descriptor.fileDescriptor).bufferedReader().use { it.readText() }
+            assertEquals("hello", text)
+        }
+
+        assertThrows(FileNotFoundException::class.java) {
+            provider.openDocument(DocumentIds.encode(note.path), "w", null)
+        }
+        assertThrows(FileNotFoundException::class.java) {
+            provider.queryDocument(DocumentIds.encode("/etc/passwd"), null)
+        }
+    }
+
+    private fun provider(root: File): FilesDocumentsProvider {
+        setAllFilesAccess(AppOpsManager.MODE_ALLOWED)
+        return FilesDocumentsProvider().apply {
+            locations = FakeStorageLocations(listOf(StorageRoot("primary", "Internal", root.path, false)))
+        }
+    }
+
+    private fun setAllFilesAccess(mode: Int) {
+        val context = RuntimeEnvironment.getApplication()
+        // Environment.isExternalStorageManager() reads the primary external
+        // directory before consulting AppOps, and Robolectric only knows about
+        // directories registered through ShadowEnvironment.
+        ShadowEnvironment.addExternalDir("primary")
+        shadowOf(context.getSystemService(AppOpsManager::class.java)).setMode(
+            // Hidden system API constant; value matches
+            // AppOpsManager.OPSTR_MANAGE_EXTERNAL_STORAGE.
+            "android:manage_external_storage",
+            context.applicationInfo.uid,
+            context.packageName,
+            mode,
+        )
+    }
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Open-history paths can reveal personal file names; keep the database
+         out of cloud backup. Settings are harmless and may be restored. -->
+    <exclude domain="database" path="files.db" />
+    <exclude domain="database" path="files.db-wal" />
+    <exclude domain="database" path="files.db-shm" />
+</full-backup-content>
