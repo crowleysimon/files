@@ -651,6 +651,7 @@ private fun OperationDestination(
         onCancel = viewModel::cancel,
         onDone = {
             navigator.popToRoot()
+            home.clearSelection()
             home.refresh()
         },
     )

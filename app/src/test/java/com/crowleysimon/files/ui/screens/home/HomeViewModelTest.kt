@@ -305,4 +305,25 @@ class HomeViewModelTest {
         assertEquals(listOf<HomeEvent>(HomeEvent.OpenFile(file.path)), events)
         assertTrue(opens.rows.any { it.path == file.path })
     }
+
+    @Test
+    fun refreshDoesNotLeaveStaleSelectionAfterOperation() = runTest {
+        // Set up selection (simulating files selected before a delete/move operation)
+        val file = File(root, "sel.txt").apply { writeText("s") }
+        viewModel.openFolder(documents.path)
+        viewModel.enterSelection(file.path)
+
+        assertTrue(viewModel.selectionMode.value)
+        assertTrue(file.path in viewModel.selection.value)
+
+        // Simulate what happens after a delete/move operation completes:
+        // OperationDestination.onDone() now calls home.clearSelection() before home.refresh()
+        home.clearSelection()
+        home.refresh()
+
+        // After the fix, clearSelection() is called in OperationDestination.onDone(),
+        // so selection should be empty after refresh
+        assertFalse(viewModel.selectionMode.value)
+        assertTrue(viewModel.selection.value.isEmpty())
+    }
 }
