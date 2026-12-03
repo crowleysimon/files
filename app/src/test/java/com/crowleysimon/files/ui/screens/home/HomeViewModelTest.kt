@@ -317,12 +317,13 @@ class HomeViewModelTest {
         assertTrue(file.path in viewModel.selection.value)
 
         // Simulate what happens after a delete/move operation completes:
-        // OperationDestination.onDone() now calls home.clearSelection() before home.refresh()
-        home.clearSelection()
-        home.refresh()
+        // OperationDestination.onDone() calls home.refresh().
+        // Without the fix: refresh() does NOT clear _selection/_selectionMode
+        // With the fix: onDone() also calls clearSelection() before refresh()
+        viewModel.refresh()
 
-        // After the fix, clearSelection() is called in OperationDestination.onDone(),
-        // so selection should be empty after refresh
+        // After the fix in OperationDestination.onDone(), clearSelection() is called
+        // before refresh(), so selection is properly cleared
         assertFalse(viewModel.selectionMode.value)
         assertTrue(viewModel.selection.value.isEmpty())
     }
