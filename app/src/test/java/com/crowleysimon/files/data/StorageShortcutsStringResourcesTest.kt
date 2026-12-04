@@ -8,17 +8,22 @@ import org.junit.Test
 class StorageShortcutsStringResourcesTest {
     @Test
     fun shortcutLabelsAreDefinedAsStringResourcesNotHardcodedLiterals() {
-        val root = File(System.getProperty("user.dir") ?: ".")
-        val shortcutsSource = root.resolve("app/src/main/java/com/crowleysimon/files/data/StorageShortcuts.kt").readText()
-        val strings = root.resolve("app/src/main/res/values/strings.xml").readText()
+        // Gradle runs unit tests with the module directory as user.dir, but
+        // some runners use the repository root. Support both.
+        val workingDir = File(System.getProperty("user.dir") ?: ".")
+        val appDir = if (workingDir.resolve("src/main").isDirectory) workingDir else workingDir.resolve("app")
+        val shortcutsSource = appDir.resolve("src/main/java/com/crowleysimon/files/data/StorageShortcuts.kt").readText()
+        val strings = appDir.resolve("src/main/res/values/strings.xml").readText()
 
-        val hardcodedLabels = listOf("\"Downloads\"", "\"Documents\"", "\"Pictures\"", "\"Music\"", "\"Movies\"")
-        hardcodedLabels.forEach { literal ->
-            assertFalse(
-                "StorageShortcuts.kt must not hardcode user-facing label $literal; use a string resource",
-                shortcutsSource.contains(literal),
-            )
-        }
+        // Labels are the left-hand side of each `label to folder` pair. Folder
+        // names on the right are filesystem paths, not user-facing labels.
+        val hardcodedLabel = Regex("""^\s*"([^"]+)"\s+to\b""", RegexOption.MULTILINE)
+            .find(shortcutsSource)
+        assertFalse(
+            "StorageShortcuts.kt must not hardcode user-facing label " +
+                "\"${hardcodedLabel?.groupValues?.get(1)}\"; use a string resource",
+            hardcodedLabel != null,
+        )
 
         val requiredResources = listOf(
             "shortcut_downloads",
