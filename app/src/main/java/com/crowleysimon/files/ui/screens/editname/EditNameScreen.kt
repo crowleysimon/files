@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -154,7 +155,21 @@ fun EditNameScreen(
                     .fillMaxWidth()
                     .focusRequester(fieldFocus)
                     .onFocusChanged { fieldFocused = it.isFocused }
+                    // Call, *, and # are disabled in text fields (family guidelines
+                    // §1). The T9 IME's key filter commits printable keys before the
+                    // field's preview handler runs, so consume them on the pre-IME
+                    // path too; key-up must be swallowed as well so a filter cannot
+                    // commit the character on release.
+                    .onPreInterceptKeyBeforeSoftKeyboard { event ->
+                        when (event.key) {
+                            Key.Call, Key.Multiply, Key.Pound -> true
+                            else -> false
+                        }
+                    }
                     .onPreviewKeyEvent { event ->
+                        if (event.key == Key.Call || event.key == Key.Multiply || event.key == Key.Pound) {
+                            return@onPreviewKeyEvent true
+                        }
                         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         val digit = event.key.literalDigit()
                         if (digit != null) {
@@ -170,10 +185,6 @@ fun EditNameScreen(
                                 if (isInitialPress(event.nativeKeyEvent.repeatCount)) submit()
                                 true
                             }
-                            // Call, *, and # are disabled in text fields (family guidelines
-                            // §1): consume them so the hardware-global action cannot leak to
-                            // the platform while the field owns focus.
-                            Key.Call, Key.Multiply, Key.Pound -> true
                             else -> false
                         }
                     }

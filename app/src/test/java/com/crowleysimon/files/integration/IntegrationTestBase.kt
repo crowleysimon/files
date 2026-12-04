@@ -2,10 +2,13 @@ package com.crowleysimon.files.integration
 
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -98,6 +101,34 @@ abstract class IntegrationTestBase {
         }
         composeRule.waitForIdle()
     }
+
+    /**
+     * Sends a key down the path the platform uses before the IME: ViewRootImpl
+     * hands it to the focused view, which gives Compose's
+     * `onPreInterceptKeyBeforeSoftKeyboard` nodes first refusal. A key consumed
+     * here never reaches Traditional T9's printable-key filter.
+     */
+    protected fun dispatchBeforeIme(keyCode: Int, action: Int = KeyEvent.ACTION_DOWN): Boolean {
+        composeRule.runOnUiThread {
+            composeView().requestFocus()
+        }
+        composeRule.waitForIdle()
+        var consumed = false
+        composeRule.runOnUiThread {
+            consumed = composeView().dispatchKeyEventPreIme(KeyEvent(action, keyCode))
+        }
+        composeRule.waitForIdle()
+        return consumed
+    }
+
+    protected fun editableText(tag: String): String =
+        composeRule.onNodeWithTag(tag)
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.EditableText]
+            .text
+
+    private fun composeView() =
+        (composeRule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
 
     protected fun back() {
         composeRule.runOnUiThread {

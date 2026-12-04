@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -99,12 +100,12 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
     }
 
     @Test
-    fun callWhileTheSearchFieldIsFocusedIsConsumedAndStaysInert() {
+    fun callStarAndPoundWhileTheSearchFieldIsFocusedAreConsumedBeforeTheImeAndStayInert() {
         waitForText("one.txt")
         focusHome()
         dispatchHardware(android.view.KeyEvent.KEYCODE_POUND)
         waitForTag("search-field")
-        composeRule.onNodeWithTag("search-field").requestFocus()
+        composeRule.onNodeWithTag("search-field").performTextInput("note")
         composeRule.waitForIdle()
 
         listOf(
@@ -112,21 +113,45 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
             android.view.KeyEvent.KEYCODE_STAR,
             android.view.KeyEvent.KEYCODE_POUND,
         ).forEach { keyCode ->
-            var consumed = false
-            composeRule.runOnUiThread {
-                val now = android.os.SystemClock.uptimeMillis()
-                consumed = composeRule.activity.dispatchKeyEvent(
-                    android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_DOWN, keyCode, 0),
+            listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP).forEach { action ->
+                assertTrue(
+                    "$keyCode action $action with the search field focused must be consumed before the IME",
+                    dispatchBeforeIme(keyCode, action),
                 )
+                composeRule.onNodeWithTag("search-field").assertIsFocused()
+                assertEquals("note", editableText("search-field"))
             }
-            composeRule.runOnUiThread {
-                val now = android.os.SystemClock.uptimeMillis()
-                composeRule.activity.dispatchKeyEvent(
-                    android.view.KeyEvent(now, now, android.view.KeyEvent.ACTION_UP, keyCode, 0),
+        }
+    }
+
+    @Test
+    fun starWhileTheRenameFieldIsFocusedIsConsumedBeforeTheImeAndLeavesTheNameAlone() {
+        waitForText("one.txt")
+        openDocuments()
+        focusHome()
+        pressHome(Key.Two)
+        composeRule.onNodeWithText("note.md").assertIsSelected()
+        dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
+        waitForText("Actions")
+        composeRule.onNodeWithTag("actions-list").requestFocus()
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Three) }
+        waitForTag("edit-name-field")
+        composeRule.onNodeWithTag("edit-name-field").assertIsFocused()
+        assertEquals("note.md", editableText("edit-name-field"))
+
+        listOf(
+            android.view.KeyEvent.KEYCODE_CALL,
+            android.view.KeyEvent.KEYCODE_STAR,
+            android.view.KeyEvent.KEYCODE_POUND,
+        ).forEach { keyCode ->
+            listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP).forEach { action ->
+                assertTrue(
+                    "$keyCode action $action with the rename field focused must be consumed before the IME",
+                    dispatchBeforeIme(keyCode, action),
                 )
+                composeRule.onNodeWithTag("edit-name-field").assertIsFocused()
+                assertEquals("note.md", editableText("edit-name-field"))
             }
-            composeRule.waitForIdle()
-            assertTrue("$keyCode with the search field focused must be consumed by the field", consumed)
         }
     }
 
