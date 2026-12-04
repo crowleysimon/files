@@ -32,7 +32,17 @@ object IntegrationEnvironment {
         }
 
         override fun shortcuts(root: StorageRoot): List<StorageShortcut> =
-            StorageShortcuts.existing(root.path)
+            StorageShortcuts.existing(root.path) { resId ->
+                when (resId) {
+                    com.crowleysimon.files.R.string.shortcut_downloads -> "Downloads"
+                    com.crowleysimon.files.R.string.shortcut_documents -> "Documents"
+                    com.crowleysimon.files.R.string.shortcut_pictures -> "Pictures"
+                    com.crowleysimon.files.R.string.shortcut_music -> "Music"
+                    com.crowleysimon.files.R.string.shortcut_movies -> "Movies"
+                    com.crowleysimon.files.R.string.shortcut_dcim -> "DCIM"
+                    else -> "Shortcut"
+                }
+            }
 
         override fun usage(root: StorageRoot): StorageUsage? = try {
             val stat = StatFs(root.path)

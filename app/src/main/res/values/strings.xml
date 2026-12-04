@@ -39,6 +39,12 @@
     <string name="recent_this_week">This week</string>
     <string name="recent_earlier">Earlier</string>
     <string name="home_shortcuts">Shortcuts</string>
+    <string name="shortcut_downloads">Downloads</string>
+    <string name="shortcut_documents">Documents</string>
+    <string name="shortcut_pictures">Pictures</string>
+    <string name="shortcut_music">Music</string>
+    <string name="shortcut_movies">Movies</string>
+    <string name="shortcut_dcim">DCIM</string>
     <string name="home_locations">Storage</string>
     <string name="home_loading">Loading…</string>
 

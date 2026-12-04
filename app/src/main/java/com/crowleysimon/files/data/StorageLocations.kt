@@ -72,7 +72,7 @@ class AndroidStorageLocations @Inject constructor(
     }
 
     override fun shortcuts(root: StorageRoot): List<StorageShortcut> =
-        StorageShortcuts.existing(root.path)
+        StorageShortcuts.existing(root.path, context::getString)
 
     override fun usage(root: StorageRoot): StorageUsage? {
         return try {
