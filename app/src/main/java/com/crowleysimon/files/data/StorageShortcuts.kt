@@ -1,6 +1,5 @@
 package com.crowleysimon.files.data
 
-import androidx.annotation.StringRes
 import com.crowleysimon.files.R
 import com.crowleysimon.files.domain.StorageShortcut
 import java.io.File
@@ -16,7 +15,7 @@ object StorageShortcuts {
         R.string.shortcut_dcim to "DCIM",
     )
 
-    fun existing(rootPath: String, resolve: (@StringRes Int) -> String): List<StorageShortcut> =
+    fun existing(rootPath: String, resolve: (Int) -> String): List<StorageShortcut> =
         definitions.mapNotNull { (labelRes, folder) ->
             val file = File(rootPath, folder)
             if (file.isDirectory) StorageShortcut(resolve(labelRes), file.path) else null
