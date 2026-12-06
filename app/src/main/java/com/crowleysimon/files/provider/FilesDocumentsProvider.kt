@@ -1,10 +1,13 @@
 package com.crowleysimon.files.provider
 
+import android.content.Intent
 import android.database.Cursor
 import android.database.MatrixCursor
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Environment
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.DocumentsContract.Root
 import com.crowleysimon.files.R
@@ -13,6 +16,7 @@ import com.crowleysimon.files.data.StorageLocations
 import com.crowleysimon.files.domain.FileEntry
 import com.crowleysimon.files.domain.FileSort
 import com.crowleysimon.files.domain.MimeTypes
+import com.crowleysimon.files.domain.PickerMimeFilter
 import com.crowleysimon.files.domain.SortMode
 import java.io.File
 import java.io.FileNotFoundException
@@ -65,15 +69,35 @@ class FilesDocumentsProvider : android.provider.DocumentsProvider() {
         parentDocumentId: String,
         projection: Array<out String>?,
         sortOrder: String?,
+    ): Cursor = documentCursor(childEntries(parentDocumentId))
+
+    override fun queryChildDocuments(
+        parentDocumentId: String,
+        projection: Array<out String>?,
+        queryArgs: Bundle?,
     ): Cursor {
+        val requestedMimeTypes = queryArgs?.getStringArray(DocumentsContract.QUERY_ARG_MIME_TYPES)
+            ?: queryArgs?.getStringArray(Intent.EXTRA_MIME_TYPES)
+        val entries = childEntries(parentDocumentId)
+        val filtered = if (requestedMimeTypes.isNullOrEmpty()) {
+            entries
+        } else {
+            entries.filter { entry ->
+                entry.isDirectory ||
+                    PickerMimeFilter.matches(entry.mimeType, requestedMimeTypes.toList())
+            }
+        }
+        return documentCursor(filtered)
+    }
+
+    private fun childEntries(parentDocumentId: String): List<FileEntry> {
         val parent = fileFor(parentDocumentId) ?: throw FileNotFoundException(parentDocumentId)
         if (!parent.isDirectory) throw FileNotFoundException(parentDocumentId)
         val entries = parent.listFiles()
             .orEmpty()
             .filterNot { it.isHidden }
             .map(::entryFor)
-        val ordered = FileSort.entries(entries, SortMode.NAME, ascending = true, showHidden = true)
-        return documentCursor(ordered)
+        return FileSort.entries(entries, SortMode.NAME, ascending = true, showHidden = true)
     }
 
     override fun querySearchDocuments(

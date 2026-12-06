@@ -1,6 +1,8 @@
 package com.crowleysimon.files.provider
 
 import android.app.AppOpsManager
+import android.os.Bundle
+import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import com.crowleysimon.files.domain.MimeTypes
 import com.crowleysimon.files.domain.StorageRoot
@@ -46,6 +48,30 @@ class DocumentsProviderTest {
             assertTrue(cursor.moveToFirst())
             assertEquals("Documents", cursor.getString(cursor.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME)))
         }
+    }
+
+    @Test
+    fun bundleChildQueryKeepsDirectoriesAndFiltersFilesByMimeType() {
+        val root = temp.newFolder("storage")
+        val folder = File(root, "Documents").apply { mkdir() }
+        File(folder, "texts").mkdir()
+        File(folder, "note.txt").writeText("hello")
+        File(folder, "statement.pdf").writeText("pdf")
+        File(folder, "photo.png").writeBytes(byteArrayOf(0))
+        File(folder, "song.mp3").writeBytes(byteArrayOf(0))
+        val provider = provider(root)
+
+        val queryArgs = Bundle().apply {
+            putStringArray(DocumentsContract.QUERY_ARG_MIME_TYPES, arrayOf("text/plain"))
+        }
+        val names = mutableListOf<String>()
+        provider.queryChildDocuments(DocumentIds.encode(folder.path), null, queryArgs).use { cursor ->
+            while (cursor.moveToNext()) {
+                names += cursor.getString(cursor.getColumnIndexOrThrow(Document.COLUMN_DISPLAY_NAME))
+            }
+        }
+
+        assertEquals(listOf("texts", "note.txt"), names)
     }
 
     @Test
