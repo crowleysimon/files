@@ -156,6 +156,59 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
     }
 
     @Test
+    fun keypadDigitsOnSearchAndRenameFieldsAreConsumedBeforeTheImeAndStayDigits() {
+        waitForText("one.txt")
+        focusHome()
+        dispatchHardware(android.view.KeyEvent.KEYCODE_POUND)
+        waitForTag("search-field")
+        composeRule.onNodeWithTag("search-field").performTextInput("note")
+        composeRule.waitForIdle()
+
+        listOf(
+            android.view.KeyEvent.KEYCODE_8,
+            android.view.KeyEvent.KEYCODE_3,
+        ).forEach { keyCode ->
+            listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP).forEach { action ->
+                assertTrue(
+                    "$keyCode action $action with the search field focused must be consumed before the IME",
+                    dispatchBeforeIme(keyCode, action),
+                )
+                composeRule.onNodeWithTag("search-field").assertIsFocused()
+            }
+        }
+        assertEquals("note83", editableText("search-field"))
+
+        composeRule.onNodeWithTag("search-field").performKeyInput { pressKey(Key.DirectionDown) }
+        back()
+        waitForText("one.txt")
+
+        openDocuments()
+        focusHome()
+        pressHome(Key.Two)
+        composeRule.onNodeWithText("note.md").assertIsSelected()
+        dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
+        waitForText("Actions")
+        composeRule.onNodeWithTag("actions-list").requestFocus()
+        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Three) }
+        waitForTag("edit-name-field")
+        composeRule.onNodeWithTag("edit-name-field").assertIsFocused()
+
+        listOf(
+            android.view.KeyEvent.KEYCODE_8,
+            android.view.KeyEvent.KEYCODE_3,
+        ).forEach { keyCode ->
+            listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP).forEach { action ->
+                assertTrue(
+                    "$keyCode action $action with the rename field focused must be consumed before the IME",
+                    dispatchBeforeIme(keyCode, action),
+                )
+                composeRule.onNodeWithTag("edit-name-field").assertIsFocused()
+            }
+        }
+        assertEquals("83", editableText("edit-name-field"))
+    }
+
+    @Test
     fun searchQueryIsDiscardedAfterLeavingTheScreen() {
         waitForText("one.txt")
         focusHome()

@@ -85,6 +85,17 @@ fun SearchScreen(
         if (selected !in results.indices) selected = 0
     }
 
+    fun insertDigit(digit: Char) {
+        val start = fieldValue.selection.min
+        val end = fieldValue.selection.max
+        val text = digit.toString()
+        fieldValue = fieldValue.copy(
+            text = fieldValue.text.replaceRange(start, end, text),
+            selection = TextRange(start + text.length),
+        )
+        onQueryChange(fieldValue.text)
+    }
+
     fun submit() {
         keyboard?.hide()
         onSubmit()
@@ -162,11 +173,24 @@ fun SearchScreen(
                 // §1). The T9 IME's key filter commits printable keys before the
                 // field's preview handler runs, so consume them on the pre-IME
                 // path too; key-up must be swallowed as well so a filter cannot
-                // commit the character on release.
+                // commit the character on release. Digits need the same treatment:
+                // T9 would otherwise commit the mapped letter ("8" -> "t") before
+                // the preview handler can insert the literal digit, so insert it
+                // here and consume the event before the IME sees it.
                 .onPreInterceptKeyBeforeSoftKeyboard { event ->
-                    when (event.key) {
-                        Key.Call, Key.Multiply, Key.Pound -> true
-                        else -> false
+                    val digit = event.key.literalDigit()
+                    if (digit != null) {
+                        if (event.type == KeyEventType.KeyDown &&
+                            isInitialPress(event.nativeKeyEvent.repeatCount)
+                        ) {
+                            insertDigit(digit)
+                        }
+                        true
+                    } else {
+                        when (event.key) {
+                            Key.Call, Key.Multiply, Key.Pound -> true
+                            else -> false
+                        }
                     }
                 }
                 .onPreviewKeyEvent { event ->
@@ -177,14 +201,7 @@ fun SearchScreen(
                     val digit = event.key.literalDigit()
                     if (digit != null) {
                         if (isInitialPress(event.nativeKeyEvent.repeatCount)) {
-                            val start = fieldValue.selection.min
-                            val end = fieldValue.selection.max
-                            val text = digit.toString()
-                            fieldValue = fieldValue.copy(
-                                text = fieldValue.text.replaceRange(start, end, text),
-                                selection = TextRange(start + text.length),
-                            )
-                            onQueryChange(fieldValue.text)
+                            insertDigit(digit)
                         }
                         return@onPreviewKeyEvent true
                     }
