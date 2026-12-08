@@ -472,7 +472,6 @@ private fun RecentRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TypeBadge(MimeTypes.badge(file.name, false))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = file.name,
@@ -498,6 +497,7 @@ private fun RecentRow(
                         .testTag("selection-check"),
                 )
             }
+            TypeBadge(MimeTypes.badge(file.name, false))
         }
     }
 }
@@ -516,7 +516,6 @@ private fun FileRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TypeBadge(MimeTypes.badge(entry))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = entry.name,
@@ -546,6 +545,7 @@ private fun FileRow(
                         .testTag("selection-check"),
                 )
             }
+            TypeBadge(MimeTypes.badge(entry))
         }
     }
 }
@@ -562,7 +562,6 @@ private fun LocationRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TypeBadge(if (row.removable) "SD" else "DIR")
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = row.label,
@@ -578,6 +577,7 @@ private fun LocationRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            TypeBadge(if (row.removable) "SD" else "DIR")
         }
     }
 }
