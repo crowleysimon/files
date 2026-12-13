@@ -7,8 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -23,13 +26,33 @@ import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 import com.crowleysimon.files.R
+import com.crowleysimon.files.ui.nav.AppController
+import com.crowleysimon.files.ui.nav.HardwareKey
 
 @Composable
 fun ActionsScreen(
     items: List<ActionItem>,
     onAction: (ActionId) -> Unit,
+    controller: AppController? = null,
 ) {
     var selected by rememberSaveable(items) { mutableIntStateOf(0) }
+    val owner = remember { Any() }
+    val latestItems by rememberUpdatedState(items)
+    val latestSelected by rememberUpdatedState(selected)
+    val latestOnAction by rememberUpdatedState(onAction)
+    DisposableEffect(controller) {
+        controller?.setKeyOverride(owner) { key ->
+            if (key == HardwareKey.Call) {
+                latestItems.getOrNull(latestSelected)?.let {
+                    latestOnAction(it.id)
+                    true
+                } ?: false
+            } else {
+                false
+            }
+        }
+        onDispose { controller?.clearKeyOverride(owner) }
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(title = stringResource(R.string.title_actions))
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {

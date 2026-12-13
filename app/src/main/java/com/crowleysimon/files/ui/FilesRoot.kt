@@ -294,6 +294,7 @@ fun FilesRoot(
                     is Screen.Actions -> ActionsDestination(
                         screen = screen,
                         navigator = navigator,
+                        controller = controller,
                         home = home,
                         pickerRequest = pickerRequest,
                         onOpenFile = onOpenFile,
@@ -434,6 +435,7 @@ private fun StorageDestination(storageViewModel: StorageViewModel) {
 private fun ActionsDestination(
     screen: Screen.Actions,
     navigator: Navigator,
+    controller: AppController,
     home: HomeViewModel,
     pickerRequest: PickerRequest,
     onOpenFile: (String) -> Unit,
@@ -452,6 +454,7 @@ private fun ActionsDestination(
     val source = sources.firstOrNull()
     ActionsScreen(
         items = items,
+        controller = controller,
         onAction = { action ->
             when (action) {
                 ActionId.OPEN -> {

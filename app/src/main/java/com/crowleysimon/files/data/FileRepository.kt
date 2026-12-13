@@ -75,9 +75,10 @@ class FileRepository @Inject constructor(
         if (scopePath != null) {
             searchLocal(File(scopePath), needle, mimeFilter, showHidden, limit)
                 .forEach { found[it.path] = it }
+        } else {
+            searchMedia(needle, mimeFilter, showHidden, limit)
+                .forEach { found[it.path] = it }
         }
-        searchMedia(needle, mimeFilter, showHidden, limit)
-            .forEach { found[it.path] = it }
         FileSort.entries(found.values.toList(), SortMode.NAME, ascending = true, showHidden = true)
             .take(limit)
     }

@@ -80,16 +80,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val ctl = controller
-        if (ctl != null && event.repeatCount == 0 && ctl.hardwareShortcutsEnabled) {
+        if (keyCode == KeyEvent.KEYCODE_CALL) {
+            if (ctl != null && event.repeatCount == 0 && ctl.hardwareShortcutsEnabled) {
+                ctl.handleKey(HardwareKey.Call)
+            }
+            return true
+        }
+        if (ctl != null && ctl.hardwareShortcutsEnabled) {
             when (keyCode) {
-                KeyEvent.KEYCODE_CALL -> {
-                    if (ctl.handleKey(HardwareKey.Call)) return true
-                }
                 KeyEvent.KEYCODE_STAR -> {
-                    if (ctl.handleKey(HardwareKey.Star)) return true
+                    if (event.repeatCount == 0) ctl.handleKey(HardwareKey.Star)
+                    return true
                 }
                 KeyEvent.KEYCODE_POUND -> {
-                    if (ctl.handleKey(HardwareKey.Pound)) return true
+                    if (event.repeatCount == 0) ctl.handleKey(HardwareKey.Pound)
+                    return true
                 }
             }
         }
