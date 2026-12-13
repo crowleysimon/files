@@ -113,7 +113,10 @@
     <string name="details_modified">Modified</string>
     <string name="details_readable">Readable</string>
     <string name="details_writable">Writable</string>
-    <string name="details_children">Children</string>
+    <plurals name="details_children">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="details_folder">Folder</string>
     <string name="details_not_found">File not found</string>
     <string name="details_permission_yes">Yes</string>

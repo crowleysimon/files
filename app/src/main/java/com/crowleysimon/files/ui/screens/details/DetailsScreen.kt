@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.crowleysimon.files.R
@@ -64,10 +65,8 @@ private fun DetailList(details: FileDetails, clock: Clock, modifier: Modifier = 
             DetailRow(
                 stringResource(R.string.details_size),
                 if (entry.isDirectory) {
-                    stringResource(
-                        R.string.details_children,
-                        details.childCount ?: 0,
-                    )
+                    val count = details.childCount ?: 0
+                    pluralStringResource(R.plurals.details_children, count, count)
                 } else {
                     Format.bytes(entry.size)
                 },
