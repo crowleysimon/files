@@ -18,6 +18,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import com.crowleysimon.family.ui.components.FamilyHintBarStyle
 import com.crowleysimon.family.ui.components.LocalFamilyHintBarStyle
+import com.crowleysimon.files.domain.FileEntry
 import com.crowleysimon.files.ui.theme.FilesTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -133,6 +134,73 @@ class DestinationScreenTest {
         composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.runOnIdle { assertEquals(1, wentUp) }
     }
+
+    @Test
+    fun changingFolderResetsFocusToTopRow() {
+        var currentPath by mutableStateOf("/storage/a")
+        var folders by mutableStateOf(
+            listOf(
+                folder("/storage/a/sub", "sub"),
+                folder("/storage/a/other", "other"),
+            ),
+        )
+        var chosen = 0
+        val opened = mutableListOf<String>()
+        composeRule.setContent {
+            FilesTheme {
+                DestinationScreen(
+                    currentPath = currentPath,
+                    folders = folders,
+                    refused = false,
+                    error = null,
+                    move = false,
+                    onOpenFolder = { opened += it },
+                    onChooseHere = { chosen++ },
+                    onNewFolder = {},
+                    onGoUp = { false },
+                    onExit = {},
+                )
+            }
+        }
+
+        // Move focus down twice to index 2 (first subfolder).
+        composeRule.onNodeWithTag("destination-list").requestFocus()
+        composeRule.onNodeWithTag("destination-list").performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+        composeRule.onNodeWithTag("destination-list").performKeyInput {
+            pressKey(Key.DirectionDown)
+        }
+
+        // Navigate into the subfolder with 2 child subfolders.
+        composeRule.runOnIdle {
+            currentPath = "/storage/a/sub"
+            folders = listOf(
+                folder("/storage/a/sub/child1", "child1"),
+                folder("/storage/a/sub/child2", "child2"),
+            )
+        }
+
+        // Confirming should invoke onChooseHere (row 0), not open child1 (row 2).
+        composeRule.onNodeWithTag("destination-list").performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        composeRule.runOnIdle {
+            assertEquals(1, chosen)
+            assertTrue(opened.isEmpty())
+        }
+    }
+
+    private fun folder(path: String, name: String) = FileEntry(
+        path = path,
+        name = name,
+        isDirectory = true,
+        size = 0L,
+        modifiedAt = 0L,
+        addedAt = 0L,
+        mimeType = "",
+        isHidden = false,
+    )
 
     private fun displayedHints(): List<SemanticsNode> {
         val hints = mutableListOf<SemanticsNode>()

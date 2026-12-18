@@ -49,7 +49,7 @@ fun DestinationScreen(
     onGoUp: () -> Boolean,
     onExit: () -> Unit,
 ) {
-    var selected by rememberSaveable { mutableIntStateOf(0) }
+    var selected by rememberSaveable(currentPath) { mutableIntStateOf(0) }
     val rows = remember(folders, refused) {
         buildList<DestinationRow> {
             // A refused destination cannot be chosen, so do not offer the
