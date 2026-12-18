@@ -101,5 +101,6 @@ fun buildActions(
         add(ActionItem(ActionId.DELETE, R.string.action_delete, destructive = true))
         if (isDirectory && !isRoot) add(ActionItem(ActionId.NEW_FOLDER, R.string.action_new_folder))
         add(ActionItem(ActionId.DETAILS, R.string.action_details))
+        add(ActionItem(ActionId.SETTINGS, R.string.action_settings))
     }.take(9)
 }

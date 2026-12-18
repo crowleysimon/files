@@ -38,6 +38,19 @@ class ActionsFlowTest {
     }
 
     @Test
+    fun fileActionsIncludeSettingsAsNinthItem() {
+        val actions = buildActions(
+            targetPath = "/storage/a.txt",
+            isDirectory = false,
+            isRoot = false,
+            selection = emptyList(),
+            picker = false,
+        )
+        assertEquals(9, actions.size)
+        assertEquals(ActionId.SETTINGS, actions[8].id)
+    }
+
+    @Test
     fun storageRootsNeverExposeMutatingActions() {
         val actions = buildActions(
             targetPath = "/storage/emulated/0",
