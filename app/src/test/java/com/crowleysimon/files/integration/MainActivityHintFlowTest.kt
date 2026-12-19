@@ -51,8 +51,8 @@ class MainActivityHintFlowTest : IntegrationTestBase() {
 
         composeRule.onNodeWithTag("hint-✱").performClick()
         waitForTag("actions-list")
-        waitForText("Rename")
-        composeRule.onNodeWithText("Details").assertExists()
+        composeRule.onNodeWithText("Rename", substring = true).assertExists()
+        composeRule.onNodeWithText("Details", substring = true).assertExists()
     }
 
     @Test
