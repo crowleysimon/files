@@ -713,6 +713,21 @@ private fun SearchDestination(
         onFieldFocusChanged = { focused ->
             controller.hardwareShortcutsEnabled = !focused
         },
-        onActions = { entry -> navigator.push(Screen.Details(entry.path)) },
+        singlePicker = pickerRequest.isPicker && !pickerRequest.allowMultiple,
+        onActions = { entry ->
+            if (pickerRequest.isPicker && !pickerRequest.allowMultiple) {
+                navigator.push(Screen.Details(entry.path))
+            } else {
+                navigator.push(
+                    Screen.Actions(
+                        targetPath = entry.path,
+                        isDirectory = entry.isDirectory,
+                        isRoot = false,
+                        selection = emptyList(),
+                        picker = pickerRequest.isPicker,
+                    ),
+                )
+            }
+        },
     )
 }

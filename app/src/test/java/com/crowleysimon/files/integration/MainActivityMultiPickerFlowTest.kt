@@ -6,8 +6,10 @@ import android.provider.DocumentsContract
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.junit4.v2.AndroidComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.rules.ActivityScenarioRule
@@ -78,6 +80,27 @@ class MainActivityMultiPickerFlowTest {
             DocumentIds.decode(DocumentsContract.getDocumentId(clip.getItemAt(index).uri))
         }.toSet()
         assertEquals(setOf(fixture.one.absolutePath, fixture.note.absolutePath), paths)
+    }
+
+    @Test
+    fun searchStarHintOpensActionsInMultiPickerMode() {
+        waitForText("one.txt")
+        composeRule.onNodeWithTag("hint-#").performClick()
+        composeRule.waitUntilExactlyOneExists(
+            androidx.compose.ui.test.hasTestTag("search-field"),
+            timeoutMillis = 5_000,
+        )
+
+        composeRule.onNodeWithTag("search-field").performTextInput("note")
+        composeRule.onNodeWithTag("hint-▼").performClick()
+        waitForText("note.md")
+        composeRule.onNodeWithText("Actions").assertExists()
+        composeRule.onNodeWithText("Details").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-✱").performClick()
+        composeRule.waitUntilExactlyOneExists(
+            androidx.compose.ui.test.hasTestTag("actions-list"),
+            timeoutMillis = 5_000,
+        )
     }
 
     @Test

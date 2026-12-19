@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.v2.AndroidComposeTestRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import com.crowleysimon.files.MainActivity
 import com.crowleysimon.files.provider.DocumentIds
@@ -95,6 +96,25 @@ class MainActivitySinglePickerFlowTest {
         waitForText("Details")
         composeRule.onNodeWithTag("actions-list").assertDoesNotExist()
         composeRule.onNodeWithText("one.txt").assertExists()
+    }
+
+    @Test
+    fun searchStarHintOpensDetailsInSinglePickerMode() {
+        waitForText("one.txt")
+        composeRule.onNodeWithTag("hint-#").performClick()
+        composeRule.waitUntilExactlyOneExists(
+            androidx.compose.ui.test.hasTestTag("search-field"),
+            timeoutMillis = 5_000,
+        )
+
+        composeRule.onNodeWithTag("search-field").performTextInput("one")
+        composeRule.onNodeWithTag("hint-▼").performClick()
+        waitForText("one.txt")
+        composeRule.onNodeWithText("Details").assertExists()
+        composeRule.onNodeWithText("Actions").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-✱").performClick()
+        waitForText("Details")
+        composeRule.onNodeWithTag("actions-list").assertDoesNotExist()
     }
 
     @Test

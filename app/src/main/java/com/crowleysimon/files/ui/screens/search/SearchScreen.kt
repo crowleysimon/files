@@ -64,6 +64,7 @@ fun SearchScreen(
     onActions: (FileEntry) -> Unit,
     onBack: (() -> Unit)? = null,
     onFieldFocusChanged: (Boolean) -> Unit = {},
+    singlePicker: Boolean = false,
     clock: Clock = Clock.systemDefaultZone(),
 ) {
     val fieldFocus = remember { FocusRequester() }
@@ -316,7 +317,15 @@ fun SearchScreen(
                     )
                 } else {
                     if (selectedResult != null) {
-                        add(Hint("✱", stringResource(R.string.hint_details), onClick = { onActions(selectedResult) }))
+                        add(
+                            Hint(
+                                "✱",
+                                stringResource(
+                                    if (singlePicker) R.string.hint_details else R.string.hint_actions,
+                                ),
+                                onClick = { onActions(selectedResult) },
+                            ),
+                        )
                     }
                     add(
                         Hint(

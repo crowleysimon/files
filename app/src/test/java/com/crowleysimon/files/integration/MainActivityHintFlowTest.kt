@@ -38,6 +38,24 @@ class MainActivityHintFlowTest : IntegrationTestBase() {
     }
 
     @Test
+    fun searchStarHintOpensActionsForTheSelectedResultInNormalMode() {
+        waitForText("one.txt")
+        composeRule.onNodeWithTag("hint-#").performClick()
+        waitForTag("search-field")
+
+        composeRule.onNodeWithTag("search-field").performTextInput("note")
+        composeRule.onNodeWithTag("hint-▼").performClick()
+        waitForText("note.md")
+        composeRule.onNodeWithText("Actions").assertExists()
+        composeRule.onNodeWithText("Details").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("hint-✱").performClick()
+        waitForTag("actions-list")
+        waitForText("Rename")
+        composeRule.onNodeWithText("Details").assertExists()
+    }
+
+    @Test
     fun searchBackHintErasesBeforeItCloses() {
         waitForText("one.txt")
         composeRule.onNodeWithTag("hint-#").performClick()
