@@ -77,6 +77,7 @@ class MainActivityHintFlowTest : IntegrationTestBase() {
 
     @Test
     fun callHintOpensTheSelectedFile() {
+        registerViewHandler()
         waitForText("one.txt")
         composeRule.onNodeWithTag("hint-Call").performClick()
         composeRule.waitUntil(5_000) { shadowOf(composeRule.activity).peekNextStartedActivity() != null }

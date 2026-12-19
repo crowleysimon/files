@@ -1,5 +1,8 @@
 package com.crowleysimon.files.integration
 
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
 import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ViewRootForTest
@@ -135,6 +138,18 @@ abstract class IntegrationTestBase {
             composeRule.activity.onBackPressedDispatcher.onBackPressed()
         }
         composeRule.waitForIdle()
+    }
+
+    protected fun registerViewHandler() {
+        val component = ComponentName("com.example.viewer", "com.example.viewer.ViewActivity")
+        val pm = shadowOf(composeRule.activity.packageManager)
+        pm.addActivityIfNotPresent(component)
+        val filter = IntentFilter(Intent.ACTION_VIEW).apply {
+            addCategory(Intent.CATEGORY_DEFAULT)
+            addDataScheme("content")
+            addDataType("*/*")
+        }
+        pm.addIntentFilterForActivity(component, filter)
     }
 
     protected fun nextStartedIntent() = shadowOf(composeRule.activity).nextStartedActivity

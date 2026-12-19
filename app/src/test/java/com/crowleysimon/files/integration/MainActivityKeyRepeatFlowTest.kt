@@ -28,6 +28,7 @@ class MainActivityKeyRepeatFlowTest : IntegrationTestBase() {
 
     @Test
     fun heldCallOpensAtMostOneChooser() {
+        registerViewHandler()
         waitForText("one.txt")
         focusHome()
 

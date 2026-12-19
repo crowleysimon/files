@@ -119,6 +119,10 @@ class MainActivity : ComponentActivity() {
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, MimeTypes.forName(file.name))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (intent.resolveActivity(packageManager) == null) {
+            Toast.makeText(this, R.string.error_no_app, Toast.LENGTH_SHORT).show()
+            return
+        }
         try {
             startActivity(Intent.createChooser(intent, getString(R.string.common_open)))
         } catch (_: ActivityNotFoundException) {
@@ -145,6 +149,10 @@ class MainActivity : ComponentActivity() {
             .putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         intent.clipData = ClipData.newUri(contentResolver, "Files", uri)
+        if (intent.resolveActivity(packageManager) == null) {
+            Toast.makeText(this, R.string.error_no_app, Toast.LENGTH_SHORT).show()
+            return
+        }
         try {
             startActivity(Intent.createChooser(intent, getString(R.string.common_share)))
         } catch (_: ActivityNotFoundException) {

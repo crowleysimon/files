@@ -20,8 +20,11 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowToast
 
 @HiltAndroidTest
 class MainActivityBrowseFlowTest : IntegrationTestBase() {
@@ -40,12 +43,13 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
 
     @Test
     fun enteringAFolderAndOpeningAFileUsesTheRealProviderAndRoom() {
+        registerViewHandler()
         waitForText("one.txt")
         openDocuments()
 
         composeRule.onNodeWithText("note.md").performClick()
         composeRule.waitUntil(5_000) {
-            org.robolectric.Shadows.shadowOf(composeRule.activity).peekNextStartedActivity() != null
+            shadowOf(composeRule.activity).peekNextStartedActivity() != null
         }
 
         val chooser = nextStartedIntent()
@@ -65,6 +69,21 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
     }
 
     @Test
+    fun openingAFileWithNoHandlerShowsToastInsteadOfChooser() {
+        waitForText("one.txt")
+        openDocuments()
+
+        composeRule.onNodeWithText("note.md").performClick()
+        composeRule.waitUntil(5_000) {
+            ShadowToast.getTextOfLatestToast() != null ||
+                shadowOf(composeRule.activity).peekNextStartedActivity() != null
+        }
+
+        assertNull(nextStartedIntent())
+        assertEquals("No app can open this file", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
     fun backWalksFromFolderToRootToRecent() {
         waitForText("one.txt")
         openDocuments()
@@ -79,6 +98,7 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
 
     @Test
     fun searchFromThePoundKeyOpensAResultThroughTheRealActivityPath() {
+        registerViewHandler()
         waitForText("one.txt")
         focusHome()
         dispatchHardware(android.view.KeyEvent.KEYCODE_POUND)
