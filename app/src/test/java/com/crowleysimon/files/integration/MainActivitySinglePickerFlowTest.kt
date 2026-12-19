@@ -113,7 +113,8 @@ class MainActivitySinglePickerFlowTest {
         composeRule.onNodeWithText("Details").assertExists()
         composeRule.onNodeWithText("Actions").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-✱").performClick()
-        waitForText("Details")
+        waitForText("Modified")
+        composeRule.onNodeWithTag("search-field").assertDoesNotExist()
         composeRule.onNodeWithTag("actions-list").assertDoesNotExist()
     }
 

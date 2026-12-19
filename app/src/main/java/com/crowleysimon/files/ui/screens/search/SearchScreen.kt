@@ -71,7 +71,8 @@ fun SearchScreen(
     val resultsFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     var selected by rememberSaveable { mutableIntStateOf(0) }
-    var fieldFocused by remember { mutableStateOf(true) }
+    var resultsFocused by rememberSaveable { mutableStateOf(false) }
+    var fieldFocused by remember { mutableStateOf(!resultsFocused) }
     var fieldValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(query, selection = TextRange(query.length)))
     }
@@ -81,7 +82,13 @@ fun SearchScreen(
         }
     }
 
-    LaunchedEffect(Unit) { fieldFocus.requestFocus() }
+    LaunchedEffect(Unit) {
+        if (resultsFocused) {
+            resultsFocus.requestFocus()
+        } else {
+            fieldFocus.requestFocus()
+        }
+    }
     LaunchedEffect(results) {
         if (selected !in results.indices) selected = 0
     }
@@ -168,6 +175,7 @@ fun SearchScreen(
                 .focusRequester(fieldFocus)
                 .onFocusChanged {
                     fieldFocused = it.isFocused
+                    if (it.isFocused) resultsFocused = false
                     onFieldFocusChanged(it.isFocused)
                 }
                 // Call, *, and # are disabled in text fields (family guidelines
@@ -260,7 +268,12 @@ fun SearchScreen(
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .onFocusChanged { if (it.isFocused) onFieldFocusChanged(false) }
+                    .onFocusChanged {
+                        if (it.isFocused) {
+                            resultsFocused = true
+                            onFieldFocusChanged(false)
+                        }
+                    }
                     .onPreviewKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         val item = results.getOrNull(selected)

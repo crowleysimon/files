@@ -1,6 +1,8 @@
 package com.crowleysimon.files.integration
 
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -53,6 +55,28 @@ class MainActivityHintFlowTest : IntegrationTestBase() {
         waitForTag("actions-list")
         composeRule.onNodeWithText("Rename", substring = true).assertExists()
         composeRule.onNodeWithText("Details", substring = true).assertExists()
+    }
+
+    @Test
+    fun backFromSearchActionsRestoresFocusToTheResultRow() {
+        waitForText("one.txt")
+        composeRule.onNodeWithTag("hint-#").performClick()
+        waitForTag("search-field")
+
+        composeRule.onNodeWithTag("search-field").performTextInput("note")
+        composeRule.onNodeWithTag("hint-▼").performClick()
+        waitForText("note.md")
+        composeRule.onNodeWithTag("hint-✱").performClick()
+        waitForTag("actions-list")
+
+        back()
+        waitForText("note.md")
+        composeRule.onNodeWithText("note.md").assertIsSelected()
+        composeRule.onNodeWithTag("search-results").assertIsFocused()
+        composeRule.onNodeWithTag("search-field").assertIsNotFocused()
+        composeRule.onNodeWithTag("hint-✱").assertExists()
+        composeRule.onNodeWithText("Actions").assertExists()
+        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
     }
 
     @Test
