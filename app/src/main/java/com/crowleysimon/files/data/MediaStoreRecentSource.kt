@@ -43,8 +43,8 @@ class AndroidMediaStoreRecentSource @Inject constructor(
 
     override suspend fun search(query: String, limit: Int): List<RecentMediaFile> = withContext(io) {
         query(
-            selection = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? AND $visibleSelection",
-            selectionArgs = arrayOf("%$query%"),
+            selection = "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? ESCAPE '\\' AND $visibleSelection",
+            selectionArgs = arrayOf(likePattern(query)),
             limit = limit,
         )
     }
@@ -104,5 +104,14 @@ class AndroidMediaStoreRecentSource @Inject constructor(
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    private fun likePattern(query: String): String = buildString {
+        append('%')
+        query.forEach { char ->
+            if (char == '\\' || char == '%' || char == '_') append('\\')
+            append(char)
+        }
+        append('%')
     }
 }
