@@ -313,6 +313,116 @@ class ArchitectureFixTest {
         }
     }
 
+    @Test fun committedTargetOnAnotherApprovedVolumeCannotAuthorizeSourceDeletion() = runTest {
+        val sourceRoot = temp.newFolder("identity-source-root")
+        val otherRoot = temp.newFolder("identity-other-root")
+        val source = File(sourceRoot, "source").apply { writeText("preserve") }
+        val destination = File(sourceRoot, "expected-destination").apply { mkdir() }
+        val wrongTarget = File(otherRoot, source.name)
+        source.copyTo(wrongTarget)
+        wrongTarget.setLastModified(source.lastModified())
+        val locations = FakeStorageLocations(listOf(
+            StorageRoot("one", "One", sourceRoot.path, false),
+            StorageRoot("two", "Two", otherRoot.path, false),
+        ))
+        val db = database()
+        val policy = StorageRootPolicy(locations)
+        val coordinator = OperationCoordinator(db.operationDao(), FileOperations(Dispatchers.Unconfined, policy),
+            policy, RecentOpensRepository(FakeRecentOpenDao(), clock, CoroutineScope(Dispatchers.Unconfined)),
+            CoroutineScope(Dispatchers.Unconfined))
+        try {
+            insert(db, OperationEntryEntity("wrong-volume", 0, source.path, wrongTarget.path, null,
+                false, captureIdentity(source).encoded, EntryStatus.SOURCE_CLEANUP,
+                committedIdentity = captureIdentity(wrongTarget).encoded), destination, "MOVE")
+            coordinator.start("wrong-volume")
+            advanceUntilIdle()
+
+            assertEquals(EntryStatus.PARTIAL, db.operationDao().entries("wrong-volume").single().state)
+            assertEquals("preserve", source.readText())
+            assertEquals("preserve", wrongTarget.readText())
+
+            val correctTarget = File(destination, source.name)
+            source.copyTo(correctTarget)
+            correctTarget.setLastModified(source.lastModified())
+            insert(db, OperationEntryEntity("correct-volume", 0, source.path, correctTarget.path, null,
+                false, captureIdentity(source).encoded, EntryStatus.SOURCE_CLEANUP,
+                committedIdentity = captureIdentity(correctTarget).encoded), destination, "MOVE")
+            coordinator.start("correct-volume")
+            advanceUntilIdle()
+
+            assertEquals(EntryStatus.SUCCEEDED, db.operationDao().entries("correct-volume").single().state)
+            assertFalse(source.exists())
+            assertEquals("preserve", correctTarget.readText())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun nullIdentityKeyMakesCommittedMovePartialWithoutDeletingSource() = runTest {
+        val root = temp.newFolder("null-identity-key")
+        val source = File(root, "source").apply { writeText("preserve") }
+        val destination = File(root, "destination").apply { mkdir() }
+        val target = File(destination, source.name)
+        source.copyTo(target)
+        target.setLastModified(source.lastModified())
+        val db = database()
+        val policy = StorageRootPolicy(locations(root))
+        val coordinator = OperationCoordinator(db.operationDao(), FileOperations(Dispatchers.Unconfined, policy),
+            policy, RecentOpensRepository(FakeRecentOpenDao(), clock, CoroutineScope(Dispatchers.Unconfined)),
+            CoroutineScope(Dispatchers.Unconfined), readIdentity = { file, directory ->
+                identityFromAttributes(attributesWithoutKey(file), directory)
+            })
+        try {
+            assertThrows(java.io.IOException::class.java) {
+                identityFromAttributes(attributesWithoutKey(source), expectedDirectory = false)
+            }
+            insert(db, OperationEntryEntity("id", 0, source.path, target.path, null,
+                false, captureIdentity(source).encoded, EntryStatus.SOURCE_CLEANUP,
+                committedIdentity = captureIdentity(target).encoded), destination, "MOVE")
+            coordinator.start("id")
+            advanceUntilIdle()
+
+            assertEquals(EntryStatus.PARTIAL, db.operationDao().entries("id").single().state)
+            assertEquals("preserve", source.readText())
+            assertEquals("preserve", target.readText())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun identityAttributeReadFailureMakesCommittedMovePartialWithoutDeletingSource() = runTest {
+        val root = temp.newFolder("identity-attribute-failure")
+        val source = File(root, "source").apply { writeText("preserve") }
+        val destination = File(root, "destination").apply { mkdir() }
+        val target = File(destination, source.name)
+        source.copyTo(target)
+        target.setLastModified(source.lastModified())
+        val db = database()
+        val policy = StorageRootPolicy(locations(root))
+        val coordinator = OperationCoordinator(db.operationDao(), FileOperations(Dispatchers.Unconfined, policy),
+            policy, RecentOpensRepository(FakeRecentOpenDao(), clock, CoroutineScope(Dispatchers.Unconfined)),
+            CoroutineScope(Dispatchers.Unconfined), readIdentity = { file, directory ->
+                if (file.canonicalFile == source.canonicalFile) {
+                    throw java.io.IOException("Simulated attribute read failure")
+                }
+                captureIdentity(file, directory)
+            })
+        try {
+            assertThrows(java.io.IOException::class.java) { captureIdentity(File(root, "unreadable")) }
+            insert(db, OperationEntryEntity("id", 0, source.path, target.path, null,
+                false, captureIdentity(source).encoded, EntryStatus.SOURCE_CLEANUP,
+                committedIdentity = captureIdentity(target).encoded), destination, "MOVE")
+            coordinator.start("id")
+            advanceUntilIdle()
+
+            assertEquals(EntryStatus.PARTIAL, db.operationDao().entries("id").single().state)
+            assertEquals("preserve", source.readText())
+            assertEquals("preserve", target.readText())
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun traversalReportsDepthAndEntryBoundsAndCancellation() = runTest {
         val root = temp.newFolder("search")
         var nested = root
@@ -409,13 +519,21 @@ class ArchitectureFixTest {
         // A FIFO makes the regular copy loop block in input.read until the test
         // explicitly opens and closes the writer: no timing sleeps or fake copier.
         assertEquals(0, ProcessBuilder("mkfifo", source.path).start().waitFor())
+        // Special files are rejected by production identity capture. Preserve
+        // this test's real blocking FIFO only through its isolated test seam.
+        assertThrows(java.io.IOException::class.java) { captureIdentity(source) }
+        val fifoIdentity = FileIdentity("blocking-fifo|${
+            Files.readAttributes(source.toPath(), BasicFileAttributes::class.java).fileKey()
+        }")
         val destination = File(root, "target").apply { mkdir() }
         val db = database()
         val policy = StorageRootPolicy(locations(root))
         val recents = RecentOpensRepository(FakeRecentOpenDao(), clock, CoroutineScope(Dispatchers.Unconfined))
         val worker = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
         val coordinator = OperationCoordinator(db.operationDao(), FileOperations(Dispatchers.IO, policy),
-            policy, recents, worker)
+            policy, recents, worker) { file, directory ->
+            if (file.canonicalFile == source.canonicalFile) fifoIdentity else captureIdentity(file, directory)
+        }
         try {
             val id = coordinator.create("COPY", listOf(source.path), destination.path)
             kotlinx.coroutines.withTimeout(5_000) {
@@ -674,6 +792,21 @@ class ArchitectureFixTest {
     private fun stableDirectoryKey(file: File): String? = runCatching {
         Files.readAttributes(file.toPath(), BasicFileAttributes::class.java).fileKey()?.toString()
     }.getOrNull()
+
+    private fun attributesWithoutKey(file: File): BasicFileAttributes {
+        val original = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+        return object : BasicFileAttributes {
+            override fun lastModifiedTime() = original.lastModifiedTime()
+            override fun lastAccessTime() = original.lastAccessTime()
+            override fun creationTime() = original.creationTime()
+            override fun isRegularFile() = original.isRegularFile
+            override fun isDirectory() = original.isDirectory
+            override fun isSymbolicLink() = original.isSymbolicLink
+            override fun isOther() = original.isOther
+            override fun size() = original.size()
+            override fun fileKey(): Any? = null
+        }
+    }
 
     private fun locations(root: File) = FakeStorageLocations(listOf(StorageRoot("r", "Root", root.path, false)))
     private fun database() = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), FilesDatabase::class.java)

@@ -49,7 +49,7 @@ internal object CleanupManifest {
                     }
                     if (records.size >= MAX_DESCENDANTS) throw IOException("Cleanup inventory too large")
                     val relative = root.toPath().relativize(path).joinToString("/") { it.toString() }
-                    records += Record(relative, captureIdentity(file).encoded, attrs.isDirectory)
+                    records += Record(relative, identityFromAttributes(attrs, attrs.isDirectory).encoded, attrs.isDirectory)
                 }
             })
             buildString {
@@ -111,7 +111,7 @@ internal object CleanupManifest {
             val unchanged = if (record.directory) {
                 file.isDirectory && sameDirectory(record.identity, file)
             } else {
-                file.isFile && identityMatches(file, record.identity)
+                file.isFile && identityMatches(file, record.identity, expectedDirectory = false)
             }
             if (!unchanged) return false
             runCatching { deleteEntry(file.toPath()) }.onFailure { return false }

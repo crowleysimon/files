@@ -27,6 +27,18 @@ class OperationCoordinator @Inject constructor(
 ) {
     private val jobs = ConcurrentHashMap<String, Job>()
     private val cancelRequests = ConcurrentHashMap.newKeySet<String>()
+    private var readIdentity: (File, Boolean?) -> FileIdentity = ::captureIdentity
+
+    internal constructor(
+        dao: OperationDao,
+        files: FileOperations,
+        roots: StorageRootPolicy,
+        recents: RecentOpensRepository,
+        scope: CoroutineScope,
+        readIdentity: (File, Boolean?) -> FileIdentity,
+    ) : this(dao, files, roots, recents, scope) {
+        this.readIdentity = readIdentity
+    }
 
     fun observe(id: String): Flow<OperationWithEntries?> = combine(
         dao.observeOperation(id), dao.observeEntries(id),
@@ -40,7 +52,7 @@ class OperationCoordinator @Inject constructor(
         val directory = destination?.let { roots.destination(File(it)) }
         val entries = sources.distinct().mapIndexed { index, raw ->
             val source = roots.source(File(raw)).canonicalFile
-            val identity = captureIdentity(source)
+            val identity = readIdentity(source, null)
             val target = directory?.let { File(it, source.name).canonicalFile }
             val stage = directory?.let { stageRoot(it, id).resolve(index.toString()).canonicalFile }
             val manifest = if (kind == "COPY") null else CleanupManifest.capture(source)
@@ -101,7 +113,7 @@ class OperationCoordinator @Inject constructor(
                 when (settled.operation.kind) {
                     "DELETE" -> stateCommitted(entry.state)
                     else -> stateCommitted(entry.state) &&
-                        committedTargetMatches(entry.target?.let(::File), entry)
+                        committedTargetMatches(settled.operation, entry.target?.let(::File), entry)
                 }
             }
             // Reconcile both successes and partial mutations, even after cancellation.
@@ -131,7 +143,7 @@ class OperationCoordinator @Inject constructor(
         }
         when (entry.state) {
             EntryStatus.COMMITTING -> {
-                if (committedTargetMatches(target, entry)) {
+                if (committedTargetMatches(operation, target, entry)) {
                     // The rename committed before its checkpoint. A validated target
                     // exists whether or not the source was subsequently removed.
                     advance(entry, EntryStatus.TARGET_COMMITTED)
@@ -140,7 +152,7 @@ class OperationCoordinator @Inject constructor(
                     val stageExists = expectedStage(operation, entry)?.let { stage ->
                         stage.exists() && stage.parentFile?.let { ownsStage(it, operation.id) } == true
                     } == true
-                    if (source.exists() && target?.exists() != true && identityMatches(source, entry.identity) && stageExists) {
+                    if (source.exists() && target?.exists() != true && matchesIdentity(source, entry.identity, entry.directory) && stageExists) {
                         resumeCommit(operation, entry)
                     } else {
                         // An absent target alone is ambiguous. Never infer success and
@@ -150,9 +162,9 @@ class OperationCoordinator @Inject constructor(
                 }
             }
             EntryStatus.TARGET_COMMITTED -> when {
-                !committedTargetMatches(target, entry) -> mark(entry, EntryStatus.PARTIAL, FileOpError.PARTIAL)
+                !committedTargetMatches(operation, target, entry) -> mark(entry, EntryStatus.PARTIAL, FileOpError.PARTIAL)
                 operation.kind != "COPY" && source.exists() && (
-                    !identityMatches(source, entry.identity) ||
+                    !matchesIdentity(source, entry.identity, entry.directory) ||
                         (entry.directory && !CleanupManifest.isCurrent(source, entry.cleanupManifest))
                     ) ->
                     mark(entry, EntryStatus.PARTIAL, FileOpError.PARTIAL)
@@ -171,7 +183,7 @@ class OperationCoordinator @Inject constructor(
 
     private suspend fun begin(operation: OperationEntity, entry: OperationEntryEntity) {
         val source = File(entry.source)
-        if (!identityMatches(source, entry.identity) || Files.isSymbolicLink(source.toPath())) {
+        if (!matchesIdentity(source, entry.identity, entry.directory) || Files.isSymbolicLink(source.toPath())) {
             mark(entry, EntryStatus.FAILED, if (!source.exists()) FileOpError.NOT_FOUND else FileOpError.IO)
             return
         }
@@ -213,7 +225,7 @@ class OperationCoordinator @Inject constructor(
         val stage = expectedStage(operation, entry)
             ?: return mark(entry, EntryStatus.PARTIAL, FileOpError.PARTIAL)
         val source = File(entry.source)
-        if (!identityMatches(source, entry.identity) || Files.isSymbolicLink(source.toPath())) {
+        if (!matchesIdentity(source, entry.identity, entry.directory) || Files.isSymbolicLink(source.toPath())) {
             discardStage(operation, entry)
             mark(entry, EntryStatus.FAILED, if (!source.exists()) FileOpError.NOT_FOUND else FileOpError.IO)
             return
@@ -234,7 +246,7 @@ class OperationCoordinator @Inject constructor(
             // Once the pre-commit checkpoint is durable, publish the target and its
             // post-commit checkpoint together even if cancellation races the rename.
             withContext(NonCancellable) {
-                dao.prepareCommit(entry.operationId, entry.ordinal, captureIdentity(stage).encoded,
+                dao.prepareCommit(entry.operationId, entry.ordinal, readIdentity(stage, entry.directory).encoded,
                     entry.cleanupManifest)
                 files.commitStaged(stage, target, File(operation.destination ?: throw StorageUnavailableException()))
                 advance(entry, EntryStatus.TARGET_COMMITTED)
@@ -250,7 +262,7 @@ class OperationCoordinator @Inject constructor(
             }.getOrNull()
             if (current != null &&
                 current.state in setOf(EntryStatus.COMMITTING, EntryStatus.TARGET_COMMITTED, EntryStatus.SOURCE_CLEANUP) &&
-                committedTargetMatches(target, current)
+                committedTargetMatches(operation, target, current)
             ) {
                 reconcile(operation, current)
             } else {
@@ -263,12 +275,13 @@ class OperationCoordinator @Inject constructor(
         if (operation.kind == "COPY") { advance(entry, EntryStatus.SUCCEEDED); return }
         val source = File(entry.source)
         if (!source.exists()) {
-            val settled = operation.kind == "DELETE" || committedTargetMatches(entry.target?.let(::File), entry)
+            val settled = operation.kind == "DELETE" ||
+                committedTargetMatches(operation, entry.target?.let(::File), entry)
             advance(entry, if (settled) EntryStatus.SUCCEEDED else EntryStatus.PARTIAL,
                 if (settled) null else FileOpError.PARTIAL.name)
             return
         }
-        if (!entry.directory && !identityMatches(source, entry.identity)) {
+        if (!entry.directory && !matchesIdentity(source, entry.identity, entry.directory)) {
             mark(entry, EntryStatus.PARTIAL, FileOpError.PARTIAL)
             return
         }
@@ -281,7 +294,7 @@ class OperationCoordinator @Inject constructor(
             operation.destination?.let { roots.destination(File(it)) }
             roots.source(source)
             val target = entry.target?.let(::File)
-            if (operation.kind == "MOVE" && !committedTargetMatches(target, entry)) throw IOException("Committed target changed")
+            if (operation.kind == "MOVE" && !committedTargetMatches(operation, target, entry)) throw IOException("Committed target changed")
             val cleaned = if (entry.directory) {
                 files.cleanupWithManifest(source, entry.identity, entry.cleanupManifest)
             } else {
@@ -306,8 +319,22 @@ class OperationCoordinator @Inject constructor(
         return expected.takeIf { entry.stage?.let(::File)?.canonicalFile == it }
     }
 
-    private fun committedTargetMatches(target: File?, entry: OperationEntryEntity): Boolean =
-        target?.exists() == true && entry.committedIdentity?.let { identityMatches(target, it) } == true
+    private fun committedTargetMatches(
+        operation: OperationEntity,
+        target: File?,
+        entry: OperationEntryEntity,
+    ): Boolean = runCatching {
+        val destination = operation.destination?.let { roots.destination(File(it)).canonicalFile }
+            ?: return false
+        target != null && target.parentFile?.canonicalFile == destination &&
+            target.exists() && entry.committedIdentity?.let {
+                matchesIdentity(target, it, entry.directory)
+            } == true
+    }.getOrDefault(false)
+
+    private fun matchesIdentity(file: File, expected: String, expectedDirectory: Boolean?): Boolean = runCatching {
+        readIdentity(file, expectedDirectory).encoded == expected
+    }.getOrDefault(false)
 
     private suspend fun advance(entry: OperationEntryEntity, next: String, error: String? = null) =
         dao.updateEntry(entry.operationId, entry.ordinal, next, error)
