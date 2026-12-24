@@ -143,6 +143,10 @@
     <string name="operation_progress">%1$d of %2$d</string>
     <string name="operation_done">Done</string>
     <string name="operation_cancelled">Cancelled</string>
+    <string name="operation_cancelling">Cancelling… finishing the current item</string>
+    <string name="operation_partial">Needs manual reconciliation</string>
+    <string name="listing_unavailable">This folder is unavailable or unreadable.</string>
+    <string name="listing_media_unavailable">Storage or MediaStore is unavailable</string>
     <plurals name="operation_success_count">
         <item quantity="one">Changed %d item</item>
         <item quantity="other">Changed %d items</item>
@@ -150,6 +154,10 @@
     <plurals name="operation_failed_count">
         <item quantity="one">%d item failed</item>
         <item quantity="other">%d items failed</item>
+    </plurals>
+    <plurals name="operation_partial_count">
+        <item quantity="one">%d item needs reconciliation</item>
+        <item quantity="other">%d items need reconciliation</item>
     </plurals>
     <string name="operation_no_permission">The file is not writable</string>
     <string name="operation_failed_message">The operation could not be completed</string>
@@ -183,6 +191,9 @@
     <string name="settings_access">All files access: %1$s</string>
     <string name="settings_storage">Storage info</string>
     <string name="settings_about">Files v%1$s</string>
+    <string name="listing_unreadable">This folder cannot be read</string>
+    <string name="listing_not_directory">This folder is no longer available</string>
+    <string name="search_truncated">Not all files were searched; the result limit or folder depth was reached.</string>
     <string name="settings_privacy">No accounts. No tracking. Files stay on this device.</string>
     <string name="settings_sort_name">Name</string>
     <string name="settings_sort_date">Date</string>

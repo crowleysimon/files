@@ -52,18 +52,18 @@ class FileRepositoryTest {
         File(root, ".hidden").writeText("h")
 
         val visible = repository.list(root.path, SortMode.NAME, ascending = true, showHidden = false)
-        assertEquals(listOf("Images", "a.txt", "b.txt"), visible.map { it.name })
-        assertEquals(1, visible.first { it.name == "a.txt" }.size)
+        assertEquals(listOf("Images", "a.txt", "b.txt"), visible.entries.map { it.name })
+        assertEquals(1, visible.entries.first { it.name == "a.txt" }.size)
 
         val all = repository.list(root.path, SortMode.NAME, ascending = true, showHidden = true)
-        assertEquals(listOf("Images", ".hidden", "a.txt", "b.txt"), all.map { it.name })
+        assertEquals(listOf("Images", ".hidden", "a.txt", "b.txt"), all.entries.map { it.name })
     }
 
     @Test
     fun missingOrNonDirectoryListingIsEmpty() = runBlocking {
-        assertEquals(emptyList<FileEntry>(), repository.list(File(root, "nope").path, SortMode.NAME, true, false))
+        assertEquals(emptyList<FileEntry>(), repository.list(File(root, "nope").path, SortMode.NAME, true, false).entries)
         File(root, "file.txt").writeText("x")
-        assertEquals(emptyList<FileEntry>(), repository.list(File(root, "file.txt").path, SortMode.NAME, true, false))
+        assertEquals(emptyList<FileEntry>(), repository.list(File(root, "file.txt").path, SortMode.NAME, true, false).entries)
     }
 
     @Test
@@ -75,10 +75,10 @@ class FileRepositoryTest {
         File(root, "elsewhere").mkdir()
         File(root, "elsewhere/a.txt").writeText("c")
 
-        val all = repository.search("a", root.path, emptyList(), showHidden = false, limit = 20)
+        val all = repository.search("a", root.path, emptyList(), showHidden = false, limit = 20).items
         assertEquals(setOf("a.txt", "ab.pdf"), all.map { it.name }.toSet())
 
-        val pdfs = repository.search("a", root.path, listOf("application/pdf"), showHidden = false, limit = 20)
+        val pdfs = repository.search("a", root.path, listOf("application/pdf"), showHidden = false, limit = 20).items
         assertEquals(listOf("ab.pdf"), pdfs.map { it.name })
     }
 
@@ -90,7 +90,7 @@ class FileRepositoryTest {
             RecentMediaFile(File(root, "gone.txt").path, "global-gone.txt", 1, 100, 100, "text/plain"),
         )
 
-        val results = repository.search("global", null, emptyList(), showHidden = false, limit = 20)
+        val results = repository.search("global", null, emptyList(), showHidden = false, limit = 20).items
 
         assertEquals(listOf("global.txt"), results.map { it.name })
     }

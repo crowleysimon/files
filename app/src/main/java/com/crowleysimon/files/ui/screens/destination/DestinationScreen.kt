@@ -1,5 +1,6 @@
 package com.crowleysimon.files.ui.screens.destination
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,10 +23,14 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+
 import androidx.compose.ui.unit.dp
 import com.crowleysimon.files.R
 import com.crowleysimon.files.data.FileOpError
+import com.crowleysimon.files.data.ListingError
+import com.crowleysimon.files.data.display
 import com.crowleysimon.files.domain.FileEntry
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
@@ -48,7 +53,12 @@ fun DestinationScreen(
     onNewFolder: () -> Unit,
     onGoUp: () -> Boolean,
     onExit: () -> Unit,
+    listingError: ListingError? = null,
 ) {
+    val context = LocalContext.current
+    LaunchedEffect(listingError) {
+        listingError?.let { Toast.makeText(context, it.display(context), Toast.LENGTH_LONG).show() }
+    }
     var selected by rememberSaveable(currentPath) { mutableIntStateOf(0) }
     val rows = remember(folders, refused) {
         buildList<DestinationRow> {
@@ -74,7 +84,7 @@ fun DestinationScreen(
             title = stringResource(if (move) R.string.title_destination_move else R.string.title_destination_copy),
             subtitle = Format.displayPath(currentPath),
         )
-        if (refused) {
+        if (refused && listingError == null) {
             Text(
                 text = stringResource(R.string.destination_inside),
                 style = MaterialTheme.typography.bodySmall,
@@ -82,16 +92,24 @@ fun DestinationScreen(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
-        if (error != null) {
+        listingError?.let { reason ->
             Text(
-                text = stringResource(R.string.error_generic),
+                text = reason.display(context),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+        if (error != null && listingError == null) {
+            Text(
+                text = "Unable to confirm destination (${error.name.lowercase().replace('_', ' ')})",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (folders.isEmpty()) {
+            if (folders.isEmpty() && listingError == null) {
                 EmptyState(
                     title = stringResource(R.string.destination_empty),
                     modifier = Modifier.fillMaxSize(),

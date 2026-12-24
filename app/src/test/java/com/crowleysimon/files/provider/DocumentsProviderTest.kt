@@ -127,8 +127,30 @@ class DocumentsProviderTest {
         }
     }
 
-    private fun provider(root: File): FilesDocumentsProvider {
-        setAllFilesAccess(AppOpsManager.MODE_ALLOWED)
+    @Test
+    fun searchBoundsVisitsHonorsCancellationAndDoesNotFollowSymlinks() {
+        val root = temp.newFolder("search-root")
+        val provider = provider(root)
+        val cancelled = android.os.CancellationSignal().apply { cancel() }
+        assertThrows(com.crowleysimon.files.data.SearchCancelledException::class.java) {
+            provider.querySearchDocuments(DocumentIds.encode(root.path), "none", null, cancelled)
+        }
+        repeat(4_001) { File(root, "item-$it").writeText("x") }
+        provider.querySearchDocuments(DocumentIds.encode(root.path), "no-match", null).use { cursor ->
+            assertTrue(cursor.extras.getBoolean("files:truncated"))
+        }
+        val outside = temp.newFolder("outside").apply { File(this, "secret").writeText("do not enumerate") }
+        try {
+            java.nio.file.Files.createSymbolicLink(File(root, "link").toPath(), outside.toPath())
+        } catch (_: Exception) {
+            org.junit.Assume.assumeNoException("Symlinks are not supported by this fixture", null)
+        }
+        provider.querySearchDocuments(DocumentIds.encode(root.path), "secret", null).use { cursor ->
+            assertEquals(0, cursor.count)
+        }
+    }
+
+    private fun provider(root: File): FilesDocumentsProvider {        setAllFilesAccess(AppOpsManager.MODE_ALLOWED)
         return FilesDocumentsProvider().apply {
             locations = FakeStorageLocations(listOf(StorageRoot("primary", "Internal", root.path, false)))
         }

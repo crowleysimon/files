@@ -18,6 +18,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import com.crowleysimon.family.ui.components.FamilyHintBarStyle
 import com.crowleysimon.family.ui.components.LocalFamilyHintBarStyle
+import com.crowleysimon.files.data.ListingError
 import com.crowleysimon.files.domain.FileEntry
 import com.crowleysimon.files.ui.theme.FilesTheme
 import org.junit.Assert.assertEquals
@@ -201,6 +202,24 @@ class DestinationScreenTest {
         mimeType = "",
         isHidden = false,
     )
+
+    @Test
+    fun listingFailureIsNotAParentRefusalOrAnEmptyFolder() {
+        composeRule.setContent {
+            FilesTheme {
+                DestinationScreen(
+                    currentPath = "/storage/child", folders = emptyList(), refused = true,
+                    error = null, listingError = ListingError.Unreadable, move = false,
+                    onOpenFolder = {}, onChooseHere = {}, onNewFolder = {},
+                    onGoUp = { false }, onExit = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("This folder cannot be read").assertIsDisplayed()
+        composeRule.onNodeWithText("No folders here").assertDoesNotExist()
+        composeRule.onNodeWithText("A folder cannot be copied into itself").assertDoesNotExist()
+    }
 
     private fun displayedHints(): List<SemanticsNode> {
         val hints = mutableListOf<SemanticsNode>()
