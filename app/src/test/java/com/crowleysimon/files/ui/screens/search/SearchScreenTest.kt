@@ -18,6 +18,7 @@ import androidx.compose.ui.test.requestFocus
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.crowleysimon.files.data.ListingError
 import com.crowleysimon.files.domain.FileEntry
 import com.crowleysimon.files.ui.theme.FilesTheme
 import org.junit.Assert.assertEquals
@@ -243,5 +244,22 @@ class SearchScreenTest {
         composeRule.onNodeWithText("Erase").assertDoesNotExist()
         composeRule.onNodeWithTag("hint-Back").performClick()
         composeRule.runOnIdle { assertEquals(1, backed) }
+    }
+
+    @Test
+    fun failureAndTruncationAreNotDisplayedAsAnEmptyResultSet() {
+        composeRule.setContent {
+            FilesTheme {
+                SearchScreen(
+                    query = "file", results = emptyList(), searching = false,
+                    scopePath = null, onQueryChange = {}, onSubmit = {}, onOpenResult = {}, onActions = {},
+                    error = ListingError.Unavailable, truncated = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Storage or MediaStore is unavailable").assertExists()
+        composeRule.onNodeWithText("Not all files were searched; the result limit or folder depth was reached.").assertExists()
+        composeRule.onNodeWithText("No files match").assertDoesNotExist()
     }
 }

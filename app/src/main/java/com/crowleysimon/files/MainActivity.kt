@@ -20,8 +20,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.core.content.FileProvider
 import com.crowleysimon.files.data.PickerDelivery
+import com.crowleysimon.files.data.FileExports
 import com.crowleysimon.files.data.SettingsStore
 import com.crowleysimon.files.domain.PickerRequest
 import com.crowleysimon.files.domain.MimeTypes
@@ -36,9 +36,12 @@ import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject lateinit var exports: FileExports
     @Inject lateinit var settingsStore: SettingsStore
 
     private var controller: AppController? = null
@@ -110,25 +113,27 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, R.string.error_not_found, Toast.LENGTH_SHORT).show()
             return
         }
-        val uri = try {
-            uriFor(file)
-        } catch (_: Exception) {
-            Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show()
-            return
-        }
-        val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, MimeTypes.forName(file.name))
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        if (intent.resolveActivity(packageManager) == null) {
-            Toast.makeText(this, R.string.error_no_app, Toast.LENGTH_SHORT).show()
-            return
-        }
-        try {
-            startActivity(Intent.createChooser(intent, getString(R.string.common_open)))
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.error_no_app, Toast.LENGTH_SHORT).show()
-        } catch (_: SecurityException) {
-            Toast.makeText(this, R.string.error_permission, Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val uri = try {
+                exports.uriFor(file)
+            } catch (_: Exception) {
+                Toast.makeText(this@MainActivity, R.string.error_generic, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, MimeTypes.forName(file.name))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (intent.resolveActivity(packageManager) == null) {
+                Toast.makeText(this@MainActivity, R.string.error_no_app, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            try {
+                startActivity(Intent.createChooser(intent, getString(R.string.common_open)))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this@MainActivity, R.string.error_no_app, Toast.LENGTH_SHORT).show()
+            } catch (_: SecurityException) {
+                Toast.makeText(this@MainActivity, R.string.error_permission, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -138,27 +143,29 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, R.string.error_not_found, Toast.LENGTH_SHORT).show()
             return
         }
-        val uri = try {
-            uriFor(file)
-        } catch (_: Exception) {
-            Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show()
-            return
-        }
-        val intent = Intent(Intent.ACTION_SEND)
-            .setType(MimeTypes.forName(file.name))
-            .putExtra(Intent.EXTRA_STREAM, uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        intent.clipData = ClipData.newUri(contentResolver, "Files", uri)
-        if (intent.resolveActivity(packageManager) == null) {
-            Toast.makeText(this, R.string.error_no_app, Toast.LENGTH_SHORT).show()
-            return
-        }
-        try {
-            startActivity(Intent.createChooser(intent, getString(R.string.common_share)))
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.error_no_app, Toast.LENGTH_SHORT).show()
-        } catch (_: SecurityException) {
-            Toast.makeText(this, R.string.error_permission, Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val uri = try {
+                exports.uriFor(file)
+            } catch (_: Exception) {
+                Toast.makeText(this@MainActivity, R.string.error_generic, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val intent = Intent(Intent.ACTION_SEND)
+                .setType(MimeTypes.forName(file.name))
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            intent.clipData = ClipData.newUri(contentResolver, "Files", uri)
+            if (intent.resolveActivity(packageManager) == null) {
+                Toast.makeText(this@MainActivity, R.string.error_no_app, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            try {
+                startActivity(Intent.createChooser(intent, getString(R.string.common_share)))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this@MainActivity, R.string.error_no_app, Toast.LENGTH_SHORT).show()
+            } catch (_: SecurityException) {
+                Toast.makeText(this@MainActivity, R.string.error_permission, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -178,7 +185,4 @@ class MainActivity : ComponentActivity() {
         setResult(Activity.RESULT_OK, result)
         finish()
     }
-
-    private fun uriFor(file: File): Uri =
-        FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
 }

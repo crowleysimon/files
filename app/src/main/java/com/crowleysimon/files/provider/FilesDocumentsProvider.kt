@@ -93,8 +93,8 @@ class FilesDocumentsProvider : android.provider.DocumentsProvider() {
     private fun childEntries(parentDocumentId: String): List<FileEntry> {
         val parent = fileFor(parentDocumentId) ?: throw FileNotFoundException(parentDocumentId)
         if (!parent.isDirectory) throw FileNotFoundException(parentDocumentId)
-        val entries = parent.listFiles()
-            .orEmpty()
+        val entries = (parent.listFiles()
+            ?: throw FileNotFoundException(parent.path))
             .filterNot { it.isHidden }
             .map(::entryFor)
         return FileSort.entries(entries, SortMode.NAME, ascending = true, showHidden = true)
@@ -104,27 +104,30 @@ class FilesDocumentsProvider : android.provider.DocumentsProvider() {
         rootId: String,
         query: String,
         projection: Array<out String>?,
-    ): Cursor {
+    ): Cursor = search(rootId, query) { false }
+
+    override fun querySearchDocuments(
+        rootId: String,
+        query: String,
+        projection: Array<out String>?,
+        cancellationSignal: CancellationSignal?,
+    ): Cursor = search(rootId, query) { cancellationSignal?.isCanceled == true }
+
+    private fun search(rootId: String, query: String, cancelled: () -> Boolean): Cursor {
         val root = fileFor(rootId) ?: throw FileNotFoundException(rootId)
         val needle = query.trim()
         if (needle.isEmpty()) return MatrixCursor(DOCUMENT_PROJECTION)
-        val results = mutableListOf<FileEntry>()
-        val queue = ArrayDeque<Pair<File, Int>>()
-        queue.add(root to 0)
-        while (queue.isNotEmpty() && results.size < SEARCH_LIMIT) {
-            val (directory, depth) = queue.removeFirst()
-            if (depth > SEARCH_DEPTH) continue
-            directory.listFiles().orEmpty().forEach { child ->
-                if (child.isHidden) return@forEach
-                val entry = entryFor(child)
-                if (child.name.contains(needle, ignoreCase = true)) results += entry
-                if (child.isDirectory) queue.add(child to depth + 1)
-            }
+        val result = kotlinx.coroutines.runBlocking {
+            com.crowleysimon.files.data.Traversal.search(root, needle, SEARCH_LIMIT, SEARCH_VISIT_LIMIT,
+                SEARCH_DEPTH, false, { child -> child.takeIf(::isAllowed) }, cancelled)
         }
-        val ordered = FileSort.entries(results, SortMode.NAME, ascending = true, showHidden = false)
-        return documentCursor(ordered)
+        val ordered = FileSort.entries(result.files.map(::entryFor), SortMode.NAME, true, false)
+        return documentCursor(ordered).also { cursor ->
+            if (result.truncated) cursor.extras = Bundle().apply { putBoolean("files:truncated", true) }
+        }
     }
 
+    @Suppress("UNUSED_PARAMETER")
     override fun openDocument(
         documentId: String,
         mode: String,
@@ -213,6 +216,7 @@ class FilesDocumentsProvider : android.provider.DocumentsProvider() {
     companion object {
         private const val SEARCH_DEPTH = 6
         private const val SEARCH_LIMIT = 200
+        private const val SEARCH_VISIT_LIMIT = SEARCH_LIMIT * 20
 
         private val ROOT_PROJECTION = arrayOf(
             Root.COLUMN_ROOT_ID,

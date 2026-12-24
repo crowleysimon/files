@@ -4,6 +4,8 @@ import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.crowleysimon.files.data.FilesSettings
+import com.crowleysimon.files.data.OperationCoordinator
+import com.crowleysimon.files.data.SelectionStore
 import com.crowleysimon.files.data.SettingsStore
 import com.crowleysimon.files.data.StorageAccess
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,6 +20,8 @@ import kotlinx.coroutines.flow.stateIn
 class RootViewModel @Inject constructor(
     settingsStore: SettingsStore,
     private val storageAccess: StorageAccess,
+    internal val selectionStore: SelectionStore,
+    internal val operations: OperationCoordinator,
 ) : ViewModel() {
     val settings: StateFlow<FilesSettings?> = settingsStore.settings.stateIn(
         scope = viewModelScope,

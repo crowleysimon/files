@@ -32,13 +32,15 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.crowleysimon.files.R
+import com.crowleysimon.files.data.ListingError
+import com.crowleysimon.files.data.display
 import com.crowleysimon.files.domain.FileEntry
 import com.crowleysimon.files.domain.Format
 import com.crowleysimon.files.domain.MimeTypes
@@ -51,6 +53,7 @@ import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.family.ui.input.literalDigit
 import java.time.Clock
+import com.crowleysimon.files.R
 
 @Composable
 fun SearchScreen(
@@ -66,6 +69,8 @@ fun SearchScreen(
     onFieldFocusChanged: (Boolean) -> Unit = {},
     singlePicker: Boolean = false,
     clock: Clock = Clock.systemDefaultZone(),
+    error: ListingError? = null,
+    truncated: Boolean = false,
 ) {
     val fieldFocus = remember { FocusRequester() }
     val resultsFocus = remember { FocusRequester() }
@@ -240,16 +245,32 @@ fun SearchScreen(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
+        if (truncated) {
+            Text(
+                text = stringResource(R.string.search_truncated),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (!searching && results.isEmpty()) {
-                EmptyState(
-                    title = stringResource(
-                        if (query.isBlank()) R.string.search_start else R.string.search_empty,
-                    ),
-                    modifier = Modifier.fillMaxSize(),
+            if (error != null) {
+                Text(
+                    text = error.display(LocalContext.current),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(12.dp),
                 )
-            }
-            DpadList(
+            } else {
+                if (!searching && results.isEmpty()) {
+                    EmptyState(
+                        title = stringResource(
+                            if (query.isBlank()) R.string.search_start else R.string.search_empty,
+                        ),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                DpadList(
                 items = results,
                 keyOf = { it.path },
                 selectedIndex = selected,
@@ -312,6 +333,7 @@ fun SearchScreen(
                     }
                 },
             )
+        }
         }
         val selectedResult = results.getOrNull(selected)
         HintBar(

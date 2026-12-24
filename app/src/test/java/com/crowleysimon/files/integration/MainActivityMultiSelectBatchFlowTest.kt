@@ -6,9 +6,11 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.requestFocus
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Assert.assertFalse
@@ -111,7 +113,23 @@ class MainActivityMultiSelectBatchFlowTest : IntegrationTestBase() {
         composeRule.waitForIdle()
         pressDestination(Key.DirectionCenter)
 
-        waitForText("Changed 3 items")
+        try {
+            waitForText("Changed 3 items")
+        } catch (failure: Throwable) {
+            // Include the actual UI and saved journal in the assertion since
+            // Robolectric may suppress Compose logging and stderr.
+            val ui = composeRule.onRoot(useUnmergedTree = true).printToString()
+            var journal = ""
+            listOf("file_operations", "file_operation_entries", "selection_payloads").forEach { table ->
+                journal += "$table:\n"
+                database.openHelper.readableDatabase.query("SELECT * FROM $table", emptyArray()).use {
+                    while (it.moveToNext()) {
+                        journal += (0 until it.columnCount).joinToString("|") { index -> it.getString(index).orEmpty() } + "\n"
+                    }
+                }
+            }
+            throw AssertionError("Live UI:\n$ui\nSaved journal:\n$journal", failure)
+        }
         composeRule.onNodeWithTag("operation-screen").requestFocus()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("operation-screen").performKeyInput { pressKey(Key.DirectionCenter) }

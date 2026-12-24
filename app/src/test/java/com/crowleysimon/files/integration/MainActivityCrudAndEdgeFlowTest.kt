@@ -72,6 +72,7 @@ class MainActivityCrudAndEdgeFlowTest : IntegrationTestBase() {
         waitForText("Cancel")
         composeRule.onNodeWithText("Delete").performClick()
 
+        composeRule.waitUntil(5_000) { !File(fixture.root, "one.txt").exists() }
         waitForGoneText("one.txt")
         assertFalse(File(fixture.root, "one.txt").exists())
     }

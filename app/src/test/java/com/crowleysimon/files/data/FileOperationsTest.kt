@@ -19,7 +19,11 @@ class FileOperationsTest {
 
     @Before
     fun setUp() {
-        operations = FileOperations(Dispatchers.Unconfined)
+        operations = FileOperations(Dispatchers.Unconfined, StorageRootPolicy(
+            com.crowleysimon.files.testing.FakeStorageLocations(listOf(
+                com.crowleysimon.files.domain.StorageRoot("test", "Test", temp.root.path, false),
+            )),
+        ))
     }
 
     @Test

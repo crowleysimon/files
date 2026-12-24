@@ -59,6 +59,9 @@ class AndroidMediaStoreRecentSourceTest {
     @Test
     fun searchTreatsLikeWildcardsInQueryLiterally() = runBlocking {
         val source = AndroidMediaStoreRecentSource(
+            StorageRootPolicy(com.crowleysimon.files.testing.FakeStorageLocations(
+                listOf(com.crowleysimon.files.domain.StorageRoot("test", "Test", "/storage", false)),
+            )),
             ApplicationProvider.getApplicationContext<Context>(),
             Dispatchers.Unconfined,
         )

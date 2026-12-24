@@ -647,6 +647,23 @@ class HomeScreenTest {
         composeRule.runOnIdle { assertEquals(1, delivered) }
     }
 
+    @Test
+    fun errorsArePersistentContentNotAnEmptyFolder() {
+        composeRule.setContent {
+            FilesTheme {
+                HomeScreen(
+                    state = HomeUiState(tab = HomeTab.FILES, errorText = "This folder cannot be read"),
+                    onTabChange = {}, onOpenRecent = {}, onOpenEntry = {}, onOpenLocation = {},
+                    onToggleSelection = {}, onSelectionActions = {}, onDeliverSelection = {},
+                    onActions = { _, _, _ -> }, onSearch = {}, clock = clock,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("This folder cannot be read").assertIsDisplayed()
+        composeRule.onNodeWithText("This folder is empty").assertDoesNotExist()
+    }
+
     private fun assertCallHint(label: String) {
         composeRule.onNodeWithTag("hint-Call").assert(hasText(label))
     }
