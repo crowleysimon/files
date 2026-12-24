@@ -240,7 +240,23 @@ class OperationCoordinator @Inject constructor(
                 advance(entry, EntryStatus.TARGET_COMMITTED)
             }
             reconcile(operation, dao.entries(entry.operationId).single { it.ordinal == entry.ordinal })
-        }.onFailure { mark(entry, EntryStatus.FAILED, it.toError()) }
+        }.onFailure {
+            // A filesystem commit can succeed while its journal checkpoint fails.
+            // Never roll that visible rename back to FAILED. Re-read the durable
+            // entry and eagerly settle the matching committed target, including
+            // normal inventory-guarded source cleanup when the source remains.
+            val current = runCatching {
+                dao.entries(entry.operationId).single { it.ordinal == entry.ordinal }
+            }.getOrNull()
+            if (current != null &&
+                current.state in setOf(EntryStatus.COMMITTING, EntryStatus.TARGET_COMMITTED, EntryStatus.SOURCE_CLEANUP) &&
+                committedTargetMatches(target, current)
+            ) {
+                reconcile(operation, current)
+            } else {
+                mark(entry, EntryStatus.FAILED, it.toError())
+            }
+        }
     }
 
     private suspend fun cleanupSource(operation: OperationEntity, entry: OperationEntryEntity) {

@@ -203,6 +203,116 @@ class ArchitectureFixTest {
         }
     }
 
+    @Test fun committedTargetSurvivesCancellationAndCheckpointRecovery() = runTest {
+        val root = temp.newFolder("committing-cancelled")
+        val source = File(root, "source").apply { writeText("committed") }
+        val destination = File(root, "destination").apply { mkdir() }
+        val target = File(destination, source.name)
+        source.copyTo(target)
+        target.setLastModified(source.lastModified())
+        val stageRoot = OperationCoordinator.stageRoot(destination, "id").apply { mkdirs() }
+        File(stageRoot, ".operation-owner").writeText("id")
+        val db = database()
+        try {
+            val id = insert(db, OperationEntryEntity("id", 0, source.path, target.path,
+                File(stageRoot, "0").path, false, captureIdentity(source).encoded, EntryStatus.COMMITTING,
+                committedIdentity = captureIdentity(target).encoded), destination, "MOVE")
+            db.operationDao().requestCancel(id)
+            val recovered = coordinator(db, root)
+
+            // The target rename committed, but its TARGET_COMMITTED checkpoint did
+            // not. A persisted cancellation must not roll the visible commit back.
+            recovered.start(id)
+            advanceUntilIdle()
+            val settled = db.operationDao().read(id)!!
+            assertEquals(OperationStatus.CANCELLED, settled.operation.state)
+            assertEquals(EntryStatus.SUCCEEDED, settled.entries.single().state)
+            assertEquals("committed", target.readText())
+            assertFalse(source.exists())
+            assertFalse(stageRoot.exists())
+
+            // Terminal replay is harmless and leaves the recovered cancellation
+            // request cleared after the first process finally block.
+            recovered.start(id)
+            advanceUntilIdle()
+            assertEquals(settled, db.operationDao().read(id))
+            assertEquals("committed", target.readText())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun committingDirectoryWithPostCommitChildIsPartialAndPreservesBothCopies() = runTest {
+        val root = temp.newFolder("committing-directory-new-child")
+        val source = File(root, "source").apply { mkdir() }
+        val nested = File(source, "nested").apply { mkdir() }
+        File(nested, "known.txt").writeText("known")
+        val manifest = CleanupManifest.capture(source)!!
+        val destination = File(root, "destination").apply { mkdir() }
+        val target = File(destination, source.name)
+        source.copyRecursively(target)
+        target.setLastModified(source.lastModified())
+        val db = database()
+        try {
+            insert(db, OperationEntryEntity("id", 0, source.path, target.path, null,
+                true, captureIdentity(source).encoded, EntryStatus.COMMITTING, cleanupManifest = manifest,
+                committedIdentity = captureIdentity(target).encoded), destination, "MOVE")
+            val later = File(nested, "new.txt").apply { writeText("created after commit") }
+
+            coordinator(db, root).start("id")
+            advanceUntilIdle()
+
+            val settled = db.operationDao().read("id")!!
+            assertEquals(EntryStatus.PARTIAL, settled.entries.single().state)
+            assertEquals("created after commit", later.readText())
+            assertEquals("known", File(nested, "known.txt").readText())
+            assertEquals("known", File(target, "nested/known.txt").readText())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun checkpointFailureAfterCommitSettlesTargetInsteadOfRollingItBack() = runTest {
+        val root = temp.newFolder("failed-commit-checkpoint")
+        val source = File(root, "source").apply { writeText("committed") }
+        val destination = File(root, "destination").apply { mkdir() }
+        val db = database()
+        val delegate = db.operationDao()
+        var failCheckpoint = true
+        val dao = object : OperationDao by delegate {
+            override suspend fun updateEntry(id: String, ordinal: Int, state: String, error: String?) {
+                delegate.updateEntry(id, ordinal, state, error)
+                if (state == EntryStatus.TARGET_COMMITTED && failCheckpoint) {
+                    failCheckpoint = false
+                    throw java.io.IOException("Durable checkpoint acknowledgment failed")
+                }
+            }
+        }
+        val id = insert(db, OperationEntryEntity("id", 0, source.path,
+            File(destination, source.name).path, File(OperationCoordinator.stageRoot(destination, "id"), "0").path,
+            false, captureIdentity(source).encoded, EntryStatus.STAGED), destination, "MOVE")
+        val stage = File(OperationCoordinator.stageRoot(destination, "id"), "0").apply {
+            parentFile.mkdirs()
+            writeText("committed")
+        }
+        File(stage.parentFile, ".operation-owner").writeText(id)
+        val coordinator = OperationCoordinator(dao, FileOperations(Dispatchers.Unconfined, StorageRootPolicy(locations(root))),
+            StorageRootPolicy(locations(root)), RecentOpensRepository(FakeRecentOpenDao(), clock,
+                CoroutineScope(Dispatchers.Unconfined)), CoroutineScope(Dispatchers.Unconfined))
+        try {
+            coordinator.start(id)
+            advanceUntilIdle()
+
+            val settled = db.operationDao().read(id)!!
+            assertEquals(EntryStatus.SUCCEEDED, settled.entries.single().state)
+            assertEquals("committed", File(destination, source.name).readText())
+            assertFalse(source.exists())
+            assertFalse(OperationCoordinator.stageRoot(destination, id).exists())
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun traversalReportsDepthAndEntryBoundsAndCancellation() = runTest {
         val root = temp.newFolder("search")
         var nested = root
