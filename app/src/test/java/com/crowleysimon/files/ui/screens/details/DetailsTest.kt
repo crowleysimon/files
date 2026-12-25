@@ -1,12 +1,9 @@
 package com.crowleysimon.files.ui.screens.details
 
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.files.domain.FileDetails
 import com.crowleysimon.files.domain.FileEntry
-import com.crowleysimon.files.ui.theme.FilesTheme
+import com.crowleysimon.files.testing.robots.ScreenTestHarness
+import com.crowleysimon.files.testing.robots.screens.DetailsScreenRobot
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -20,7 +17,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class DetailsTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val screen = ScreenTestHarness()
+
+    private val details = DetailsScreenRobot(screen)
 
     @Test
     fun detailsShowNamePathAndPermissionRows() {
@@ -35,29 +34,18 @@ class DetailsTest {
             mimeType = "text/plain",
             isHidden = false,
         )
-        composeRule.setContent {
-            FilesTheme {
-                DetailsScreen(
-                    state = DetailsState.Ready(FileDetails(entry, readable = true, writable = false, childCount = null)),
-                    clock = clock,
-                )
-            }
-        }
+        details.show(
+            state = DetailsState.Ready(FileDetails(entry, readable = true, writable = false, childCount = null)),
+            clock = clock,
+        )
 
-        composeRule.onNodeWithText("note.txt").assertIsDisplayed()
-        composeRule.onNodeWithText("/storage/note.txt").assertIsDisplayed()
-        composeRule.onNodeWithText("Name").assertIsDisplayed()
-        composeRule.onNodeWithText("Path").assertIsDisplayed()
+        details.assertNameAndPathDisplayed(name = "note.txt", path = "/storage/note.txt")
     }
 
     @Test
     fun readOnlyDetailsHidesTheHintBar() {
-        composeRule.setContent {
-            FilesTheme {
-                DetailsScreen(state = DetailsState.Loading)
-            }
-        }
+        details.show(state = DetailsState.Loading)
 
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        details.assertHintBarAbsent()
     }
 }

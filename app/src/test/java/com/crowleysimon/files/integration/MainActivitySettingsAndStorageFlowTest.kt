@@ -1,14 +1,7 @@
 package com.crowleysimon.files.integration
 
-import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
+import com.crowleysimon.files.testing.robots.storage.FilesStorageRobot
+import com.crowleysimon.files.testing.robots.storage.SettingsRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
 import org.junit.Assert.assertTrue
@@ -16,195 +9,125 @@ import org.junit.Test
 
 @HiltAndroidTest
 class MainActivitySettingsAndStorageFlowTest : IntegrationTestBase() {
+    private val files = FilesStorageRobot(app)
+    private val settings = SettingsRobot(app, files)
 
     @Test
     fun showHiddenToggleRevealsDotfilePersistsAcrossRecreationAndHidesAgain() {
         val hidden = File(fixture.documents, ".secret.txt").apply { writeText("top secret") }
         assertTrue(hidden.isFile)
 
-        waitForText("one.txt")
-        openDocuments()
-        composeRule.onNodeWithText(".secret.txt").assertDoesNotExist()
+        files.awaitFile("one.txt")
+        files.openDocumentsFromRecent()
+        files.assertFileAbsent(".secret.txt")
 
         // Navigate back to Files root and open Settings via * -> 5.
-        back()
-        waitForText("archive.zip")
-        back()
-        waitForText("Documents")
-        openSettingsFromFilesRoot()
+        files.goBack()
+        files.awaitFile("archive.zip")
+        files.goBack()
+        files.awaitFile("Documents")
+        settings.openFromFilesRoot()
 
         // Settings rows: 0=Sort, 1=Order, 2=Hidden files.
-        composeRule.onNodeWithTag("settings-list").requestFocus()
-        composeRule.waitForIdle()
-        pressSettings(Key.DirectionDown)
-        pressSettings(Key.DirectionDown)
-        pressSettings(Key.DirectionRight)
-        waitForRow("Hidden files: Shown")
+        settings.showHiddenFiles()
 
         // Return to Documents: .secret.txt should now be visible.
-        back()
-        waitForTag("actions-list")
-        back()
-        waitForText("Documents")
-        focusHome()
-        pressHome(Key.Two)
-        pressHome(Key.DirectionCenter)
-        waitForText(".secret.txt")
+        files.goBack()
+        files.awaitActions()
+        files.goBack()
+        files.awaitFile("Documents")
+        files.enterDocumentsFromFilesRoot()
+        files.awaitFile(".secret.txt")
 
         // Recreate activity: real DataStore preserves showHidden = true.
-        composeRule.activityRule.scenario.recreate()
-        composeRule.waitForIdle()
-        waitForText(".secret.txt")
+        files.recreateActivity()
+        files.awaitFile(".secret.txt")
 
         // Toggle Hidden files back to Hidden and confirm dotfile disappears.
-        back()
-        waitForText("archive.zip")
-        back()
-        waitForText("Documents")
-        openSettingsFromFilesRoot()
-        composeRule.onNodeWithTag("settings-list").requestFocus()
-        composeRule.waitForIdle()
-        pressSettings(Key.DirectionDown)
-        pressSettings(Key.DirectionDown)
-        pressSettings(Key.DirectionLeft)
-        waitForRow("Hidden files: Hidden")
+        files.goBack()
+        files.awaitFile("archive.zip")
+        files.goBack()
+        files.awaitFile("Documents")
+        settings.openFromFilesRoot()
+        settings.hideHiddenFiles()
 
-        back()
-        waitForTag("actions-list")
-        back()
-        waitForText("Documents")
-        focusHome()
-        pressHome(Key.Two)
-        pressHome(Key.DirectionCenter)
-        waitForText("note.md")
-        composeRule.onNodeWithText(".secret.txt").assertDoesNotExist()
+        files.goBack()
+        files.awaitActions()
+        files.goBack()
+        files.awaitFile("Documents")
+        files.enterDocumentsFromFilesRoot()
+        files.awaitFile("note.md")
+        files.assertFileAbsent(".secret.txt")
     }
 
     @Test
     fun sortOrderDescendingReversesFilesInFolder() {
-        waitForText("one.txt")
-        openDocuments()
+        files.awaitFile("one.txt")
+        files.openDocumentsFromRecent()
 
-        val ascNoteTop = composeRule.onNodeWithText("note.md").getUnclippedBoundsInRoot().top
-        val ascReportTop = composeRule.onNodeWithText("report.txt").getUnclippedBoundsInRoot().top
+        val ascNoteTop = files.fileTop("note.md")
+        val ascReportTop = files.fileTop("report.txt")
         assertTrue("Expected note.md above report.txt in ascending order", ascNoteTop < ascReportTop)
 
-        back()
-        waitForText("archive.zip")
-        back()
-        waitForText("Documents")
-        openSettingsFromFilesRoot()
+        files.goBack()
+        files.awaitFile("archive.zip")
+        files.goBack()
+        files.awaitFile("Documents")
+        settings.openFromFilesRoot()
 
         // Row 1 is Order: Ascending -> toggle to Descending with DirectionRight.
-        composeRule.onNodeWithTag("settings-list").requestFocus()
-        composeRule.waitForIdle()
-        pressSettings(Key.DirectionDown)
-        pressSettings(Key.DirectionRight)
-        waitForRow("Order: Descending")
+        settings.useDescendingOrder()
 
-        back()
-        waitForTag("actions-list")
-        back()
-        waitForText("Documents")
-        focusHome()
-        pressHome(Key.Two)
-        pressHome(Key.DirectionCenter)
-        waitForText("note.md")
-        waitForText("report.txt")
+        files.goBack()
+        files.awaitActions()
+        files.goBack()
+        files.awaitFile("Documents")
+        files.enterDocumentsFromFilesRoot()
+        files.awaitFile("note.md")
+        files.awaitFile("report.txt")
 
-        val descNoteTop = composeRule.onNodeWithText("note.md").getUnclippedBoundsInRoot().top
-        val descReportTop = composeRule.onNodeWithText("report.txt").getUnclippedBoundsInRoot().top
+        val descNoteTop = files.fileTop("note.md")
+        val descReportTop = files.fileTop("report.txt")
         assertTrue("Expected report.txt above note.md in descending order", descReportTop < descNoteTop)
     }
 
     @Test
     fun hintBarStyleOffHidesHintBarAcrossScreensAndRestoresWhenCycled() {
-        waitForText("one.txt")
-        focusHome()
-        pressHome(Key.DirectionRight)
-        waitForText("Documents")
-        openSettingsFromFilesRoot()
+        files.awaitFile("one.txt")
+        files.showFilesTab()
+        settings.openFromFilesRoot()
 
         // Row 3 is Hint bar: Full -> Compact -> Off.
-        composeRule.onNodeWithTag("settings-list").requestFocus()
-        composeRule.waitForIdle()
-        pressSettings(Key.DirectionDown)
-        pressSettings(Key.DirectionDown)
-        pressSettings(Key.DirectionDown)
-        pressSettings(Key.DirectionRight)
-        waitForRow("Hint bar: Compact")
-
-        pressSettings(Key.DirectionRight)
-        waitForRow("Hint bar: Off")
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        settings.cycleHintBarForward()
+        settings.awaitHintBarCompact()
+        settings.turnHintBarOff()
+        settings.assertHintBarAbsent()
 
         // Return to Home: hint bar stays hidden.
-        back()
-        waitForTag("actions-list")
-        back()
-        waitForText("Documents")
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        files.goBack()
+        files.awaitActions()
+        files.goBack()
+        files.awaitFile("Documents")
+        settings.assertHintBarAbsent()
 
         // Re-open Settings and cycle Off -> Full: hint bar returns.
-        openSettingsFromFilesRoot()
-        composeRule.onNodeWithTag("settings-list").requestFocus()
-        composeRule.waitForIdle()
-        pressSettings(Key.DirectionDown)
-        pressSettings(Key.DirectionDown)
-        pressSettings(Key.DirectionDown)
-        pressSettings(Key.DirectionRight)
-        waitForRow("Hint bar: Full")
-        waitForTag("hint-bar")
+        settings.openFromFilesRoot()
+        settings.cycleHintBarForward()
+        settings.awaitHintBarFull()
+        settings.awaitHintBar()
     }
 
     @Test
     fun storageInfoFromSettingsShowsRootUsageAndBackReturnsToSettings() {
-        waitForText("one.txt")
-        focusHome()
-        pressHome(Key.DirectionRight)
-        waitForText("Documents")
-        openSettingsFromFilesRoot()
+        files.awaitFile("one.txt")
+        files.showFilesTab()
+        settings.openFromFilesRoot()
 
         // Row 5 is Storage info (0=Sort, 1=Order, 2=Hidden, 3=Hint bar, 4=Access, 5=Storage).
-        composeRule.onNodeWithTag("settings-list").requestFocus()
-        composeRule.waitForIdle()
-        repeat(5) { pressSettings(Key.DirectionDown) }
-        pressSettings(Key.DirectionCenter)
+        settings.openStorageInfo()
+        settings.awaitStorageInfo()
 
-        waitForText("Storage")
-        waitForText("Test storage")
-        waitForText("Internal")
-
-        back()
-        waitForText("Settings")
-    }
-
-    private fun pressSettings(key: Key) {
-        composeRule.onNodeWithTag("settings-list").performKeyInput { pressKey(key) }
-        composeRule.waitForIdle()
-    }
-
-    private fun waitForRow(text: String) {
-        composeRule.waitUntilExactlyOneExists(hasText(text, substring = true), timeoutMillis = 5_000)
-    }
-
-    private fun openDocuments() {
-        focusHome()
-        pressHome(Key.DirectionRight)
-        waitForText("Documents")
-        pressHome(Key.Two)
-        pressHome(Key.DirectionCenter)
-        waitForText("note.md")
-    }
-
-    private fun openSettingsFromFilesRoot() {
-        focusHome()
-        dispatchHardware(KeyEvent.KEYCODE_STAR)
-        waitForTag("actions-list")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Five) }
-        waitForText("Settings")
-        waitForRow("Sort: Name")
+        files.goBack()
+        settings.awaitSettings()
     }
 }

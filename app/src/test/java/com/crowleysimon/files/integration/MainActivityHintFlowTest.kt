@@ -1,16 +1,10 @@
 package com.crowleysimon.files.integration
 
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.input.key.Key
+import com.crowleysimon.files.testing.robots.flows.FilesActionsFlowRobot
+import com.crowleysimon.files.testing.robots.flows.FilesEditNameFlowRobot
+import com.crowleysimon.files.testing.robots.flows.FilesHardwareFlowRobot
+import com.crowleysimon.files.testing.robots.flows.FilesSearchFlowRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -20,110 +14,99 @@ import org.robolectric.Shadows.shadowOf
 
 @HiltAndroidTest
 class MainActivityHintFlowTest : IntegrationTestBase() {
+    private val search = FilesSearchFlowRobot(app, home)
+    private val actions = FilesActionsFlowRobot(app)
+    private val editName = FilesEditNameFlowRobot(app)
+    private val hardware = FilesHardwareFlowRobot(app)
+
     @Test
     fun searchAndResultsHintsWalkTheSameRoutesAsTheKeypad() {
-        waitForText("one.txt")
+        home.awaitFile("one.txt")
 
-        focusHome()
-        pressHome(androidx.compose.ui.input.key.Key.DirectionRight)
-        waitForText("Documents")
-        composeRule.onNodeWithTag("hint-#").performClick()
-        waitForTag("search-field")
+        home.focusFiles()
+        home.pressGridKey(Key.DirectionRight)
+        home.awaitFile("Documents")
+        search.openFromHint()
 
-        composeRule.onNodeWithTag("search-field").performTextInput("note")
-        composeRule.onNodeWithTag("hint-▼").performClick()
-        waitForText("note.md")
+        search.enterQuery("note")
+        search.clickResultsHint()
+        home.awaitFile("note.md")
         back()
-        waitForText("Documents")
+        home.awaitFile("Documents")
         back()
-        waitForText("one.txt")
+        home.awaitFile("one.txt")
     }
 
     @Test
     fun searchStarHintOpensActionsForTheSelectedResultInNormalMode() {
-        waitForText("one.txt")
-        composeRule.onNodeWithTag("hint-#").performClick()
-        waitForTag("search-field")
+        home.awaitFile("one.txt")
+        search.openFromHint()
 
-        composeRule.onNodeWithTag("search-field").performTextInput("note")
-        composeRule.onNodeWithTag("hint-▼").performClick()
-        waitForText("note.md")
-        composeRule.onNodeWithText("Actions").assertExists()
-        composeRule.onNodeWithText("Details").assertDoesNotExist()
+        search.enterQuery("note")
+        search.clickResultsHint()
+        home.awaitFile("note.md")
+        search.assertNormalModeActionsAvailable()
 
-        composeRule.onNodeWithTag("hint-✱").performClick()
-        waitForTag("actions-list")
-        composeRule.onNodeWithText("Rename", substring = true).assertExists()
-        composeRule.onNodeWithText("Details", substring = true).assertExists()
+        search.openActionsForSelectedResultUsingHint()
+        search.assertActionOptionsIncludeRenameAndDetails()
     }
 
     @Test
     fun backFromSearchActionsRestoresFocusToTheResultRow() {
-        waitForText("one.txt")
-        composeRule.onNodeWithTag("hint-#").performClick()
-        waitForTag("search-field")
+        home.awaitFile("one.txt")
+        search.openFromHint()
 
-        composeRule.onNodeWithTag("search-field").performTextInput("note")
-        composeRule.onNodeWithTag("hint-▼").performClick()
-        waitForText("note.md")
-        composeRule.onNodeWithTag("hint-✱").performClick()
-        waitForTag("actions-list")
+        search.enterQuery("note")
+        search.clickResultsHint()
+        home.awaitFile("note.md")
+        search.openActionsForSelectedResultUsingHint()
 
         back()
-        waitForText("note.md")
-        composeRule.onNodeWithText("note.md").assertIsSelected()
-        composeRule.onNodeWithTag("search-results").assertIsFocused()
-        composeRule.onNodeWithTag("search-field").assertIsNotFocused()
-        composeRule.onNodeWithTag("hint-✱").assertExists()
-        composeRule.onNodeWithText("Actions").assertExists()
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
+        home.awaitFile("note.md")
+        search.assertResultFocusRestored()
     }
 
     @Test
     fun searchBackHintErasesBeforeItCloses() {
-        waitForText("one.txt")
-        composeRule.onNodeWithTag("hint-#").performClick()
-        waitForTag("search-field")
+        home.awaitFile("one.txt")
+        search.openFromHint()
 
-        composeRule.onNodeWithTag("search-field").performTextInput("note")
-        composeRule.onNodeWithTag("hint-Back").performClick()
-        composeRule.onNodeWithTag("search-field").assertTextContains("not")
-        composeRule.onNodeWithTag("hint-Back").performClick()
-        composeRule.onNodeWithTag("search-field").assertTextContains("no")
+        search.enterQuery("note")
+        search.clickBackHint()
+        search.assertQueryContains("not")
+        search.clickBackHint()
+        search.assertQueryContains("no")
     }
 
     @Test
     fun editNameDownHintFocusesSaveAndOkSaves() {
-        waitForText("one.txt")
-        focusHome()
-        pressHome(androidx.compose.ui.input.key.Key.DirectionRight)
-        waitForText("Documents")
-        composeRule.onNodeWithText("Documents").performClick()
-        waitForText("note.md")
-        focusHome()
-        dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
-        waitForText("Actions")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.onNodeWithTag("actions-list").performKeyInput {
-            pressKey(androidx.compose.ui.input.key.Key.Seven)
-        }
-        waitForTag("edit-name-field")
+        home.awaitFile("one.txt")
+        home.focusFiles()
+        home.pressGridKey(Key.DirectionRight)
+        home.awaitFile("Documents")
+        home.clickFile("Documents")
+        home.awaitFile("note.md")
+        home.focusFiles()
+        actions.openWithStar()
+        actions.focusList()
+        actions.chooseNewFolder()
+        editName.awaitField()
 
-        composeRule.onNodeWithTag("edit-name-field").performTextInput("HintFolder")
-        composeRule.onNodeWithTag("hint-▼").performClick()
-        composeRule.onNodeWithTag("edit-name-save").assertIsFocused()
-        composeRule.onNodeWithTag("hint-OK").performClick()
-        waitForText("note.md")
+        editName.typeName("HintFolder")
+        editName.clickDownHint()
+        editName.assertSaveFocused()
+        editName.clickOkHint()
+        home.awaitFile("note.md")
         assertTrue(fixture.file("Documents/sub/HintFolder").isDirectory)
     }
 
     @Test
     fun callHintOpensTheSelectedFile() {
         registerViewHandler()
-        waitForText("one.txt")
-        composeRule.onNodeWithTag("hint-Call").performClick()
-        composeRule.waitUntil(5_000) { shadowOf(composeRule.activity).peekNextStartedActivity() != null }
-        val chooser = shadowOf(composeRule.activity).nextStartedActivity
+        home.awaitFile("one.txt")
+        home.clickHint("Call")
+        hardware.awaitActivityStarted()
+        val chooser = shadowOf(activity).nextStartedActivity
         assertNotNull(chooser)
         assertEquals(android.content.Intent.ACTION_CHOOSER, chooser!!.action)
     }

@@ -1,17 +1,9 @@
 package com.crowleysimon.files.integration
 
 import android.app.Activity
-import android.content.Intent
 import android.provider.DocumentsContract
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.v2.AndroidComposeTestRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
-import androidx.test.ext.junit.rules.ActivityScenarioRule
-import com.crowleysimon.files.MainActivity
 import com.crowleysimon.files.provider.DocumentIds
+import com.crowleysimon.files.testing.robots.pickers.SinglePickerRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -23,7 +15,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @HiltAndroidTest
@@ -35,19 +26,12 @@ import org.robolectric.annotation.Config
 )
 class MainActivitySinglePickerFlowTest {
     private val fixture = IntegrationFixture()
-    private val pickerIntent = Intent(Intent.ACTION_GET_CONTENT).setType("text/plain")
 
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
 
-    private val scenarioRule = ActivityScenarioRule<MainActivity>(pickerIntent)
-
     @get:Rule(order = 1)
-    val composeRule = AndroidComposeTestRule(scenarioRule) { rule ->
-        lateinit var activity: MainActivity
-        rule.scenario.onActivity { activity = it }
-        activity
-    }
+    val picker = SinglePickerRobot()
 
     @Before
     fun setUp() {
@@ -56,97 +40,65 @@ class MainActivitySinglePickerFlowTest {
 
     @Test
     fun callHintDeliversOneReadOnlyDocumentUri() {
-        waitForText("one.txt")
-        waitForText("Select")
-        val activity = composeRule.activity
+        picker.awaitFile("one.txt")
+        picker.awaitSelectAction()
 
-        composeRule.onNodeWithTag("hint-Call").performClick()
-        awaitFinished(activity)
+        picker.deliverFocusedFileWithCallHint()
 
-        assertEquals(Activity.RESULT_OK, shadowOf(activity).resultCode)
-        val result = shadowOf(activity).resultIntent
+        assertEquals(Activity.RESULT_OK, picker.activityResultCode)
+        val result = picker.activityResultIntent
         assertNotNull(result)
         val uri = result!!.data
         assertNotNull(uri)
         assertEquals("content", uri!!.scheme)
-        assertEquals("${activity.packageName}.documents", uri.authority)
+        assertEquals("${picker.activityPackageName}.documents", uri.authority)
         assertEquals(fixture.one.absolutePath, DocumentIds.decode(DocumentsContract.getDocumentId(uri)))
     }
 
     @Test
     fun clickingARowAlsoDeliversTheDocument() {
-        waitForText("one.txt")
-        val activity = composeRule.activity
+        picker.awaitFile("one.txt")
 
-        composeRule.onNodeWithText("one.txt").performClick()
-        awaitFinished(activity)
+        picker.deliverFileByClick("one.txt")
 
-        assertEquals(Activity.RESULT_OK, shadowOf(activity).resultCode)
-        val uri = shadowOf(activity).resultIntent?.data
+        assertEquals(Activity.RESULT_OK, picker.activityResultCode)
+        val uri = picker.activityResultIntent?.data
         assertNotNull(uri)
         assertEquals(fixture.one.absolutePath, DocumentIds.decode(DocumentsContract.getDocumentId(uri!!)))
     }
 
     @Test
     fun starHintOpensDetailsInsteadOfActions() {
-        waitForText("one.txt")
-        composeRule.onNodeWithText("one.txt").assertIsSelected()
-        composeRule.onNodeWithTag("hint-✱").performClick()
+        picker.awaitFile("one.txt")
+        picker.assertFileSelected("one.txt")
+        picker.openDetailsWithStarHint()
 
-        waitForText("Details")
-        composeRule.onNodeWithTag("actions-list").assertDoesNotExist()
-        composeRule.onNodeWithText("one.txt").assertExists()
+        picker.awaitDetails()
+        picker.assertActionsListAbsent()
+        picker.assertFileExists("one.txt")
     }
 
     @Test
     fun searchStarHintOpensDetailsInSinglePickerMode() {
-        waitForText("one.txt")
-        composeRule.onNodeWithTag("hint-#").performClick()
-        composeRule.waitUntilExactlyOneExists(
-            androidx.compose.ui.test.hasTestTag("search-field"),
-            timeoutMillis = 5_000,
-        )
+        picker.awaitFile("one.txt")
+        picker.search("one")
 
-        composeRule.onNodeWithTag("search-field").performTextInput("one")
-        composeRule.onNodeWithTag("hint-▼").performClick()
-        waitForText("one.txt")
-        composeRule.onNodeWithText("Details").assertExists()
-        composeRule.onNodeWithText("Actions").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-✱").performClick()
-        waitForText("Modified")
-        composeRule.onNodeWithTag("search-field").assertDoesNotExist()
-        composeRule.onNodeWithTag("actions-list").assertDoesNotExist()
+        picker.awaitFile("one.txt")
+        picker.assertDetailsExist()
+        picker.assertActionsTitleAbsent()
+        picker.openDetailsWithStarHint()
+        picker.awaitModifiedDetails()
+        picker.assertSearchClosed()
+        picker.assertActionsListAbsent()
     }
 
     @Test
     fun backCancelsThePicker() {
-        waitForText("one.txt")
-        val activity = composeRule.activity
+        picker.awaitFile("one.txt")
 
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
-        composeRule.runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
-        awaitFinished(activity)
+        picker.cancelWithBack()
 
-        assertEquals(Activity.RESULT_CANCELED, shadowOf(activity).resultCode)
-        assertTrue(activity.isFinishing)
-    }
-
-    private fun waitForText(text: String) {
-        composeRule.waitUntilExactlyOneExists(
-            androidx.compose.ui.test.hasText(text),
-            timeoutMillis = 5_000,
-        )
-    }
-
-    /**
-     * A picker delivery hops through a ViewModel coroutine. The manual
-     * ActivityScenario rule does not drain the Robolectric main looper for us,
-     * so do that while waiting for the Activity to finish.
-     */
-    private fun awaitFinished(activity: MainActivity) {
-        composeRule.waitUntil(5_000) {
-            shadowOf(android.os.Looper.getMainLooper()).idle()
-            activity.isFinishing
-        }
+        assertEquals(Activity.RESULT_CANCELED, picker.activityResultCode)
+        assertTrue(picker.activityIsFinishing)
     }
 }

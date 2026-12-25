@@ -1,27 +1,7 @@
 package com.crowleysimon.files.ui.screens.search
 
-import androidx.activity.ComponentActivity
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.platform.ViewRootForTest
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
-import androidx.core.graphics.Insets
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import com.crowleysimon.files.data.ListingError
-import com.crowleysimon.files.domain.FileEntry
-import com.crowleysimon.files.ui.theme.FilesTheme
-import org.junit.Assert.assertEquals
+import com.crowleysimon.files.testing.robots.searchscreen.SearchScreenRobot
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,234 +12,109 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class SearchScreenTest {
     @get:Rule
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    private fun pressBack() {
-        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-    }
-
-    // Robolectric cannot exercise the IME, so drive the same WindowInsets state Compose reads.
-    private fun setImeVisible(visible: Boolean) {
-        val view = composeRule.onRoot().fetchSemanticsNode().root as ViewRootForTest
-        val insets = WindowInsetsCompat.Builder()
-            .setVisible(WindowInsetsCompat.Type.ime(), visible)
-            .setInsets(
-                WindowInsetsCompat.Type.ime(),
-                if (visible) Insets.of(0, 0, 0, 300) else Insets.NONE,
-            )
-            .build()
-        composeRule.runOnUiThread {
-            ViewCompat.dispatchApplyWindowInsets(view.view, insets)
-        }
-        composeRule.waitForIdle()
-    }
-
-    private val result = FileEntry(
-        path = "/storage/note.txt",
-        name = "note.txt",
-        isDirectory = false,
-        size = 12,
-        modifiedAt = 0,
-        addedAt = 0,
-        mimeType = "text/plain",
-        isHidden = false,
-    )
+    val search = SearchScreenRobot()
 
     @Test
     fun hardwareDigitsAreLiteralCharactersInTheQuery() {
-        var query by mutableStateOf("podnews")
-        composeRule.setContent {
-            FilesTheme {
-                SearchScreen(
-                    query = query,
-                    results = emptyList(),
-                    searching = false,
-                    scopePath = null,
-                    onQueryChange = { query = it },
-                    onSubmit = {},
-                    onOpenResult = {},
-                    onActions = {},
-                )
-            }
-        }
+        search.renderEditable("podnews")
 
-        composeRule.onNodeWithTag("search-field").performKeyInput { pressKey(Key.Two) }
-        composeRule.runOnIdle { assertEquals("podnews2", query) }
+        search.enterHardwareDigitTwo()
+        search.assertQuery("podnews2")
     }
 
     @Test
     fun downSubmitsAndHandsFocusToResultsWhileUpReturnsToTheField() {
-        var submitted = 0
-        composeRule.setContent {
-            FilesTheme {
-                SearchScreen(
-                    query = "note",
-                    results = listOf(result),
-                    searching = false,
-                    scopePath = null,
-                    onQueryChange = {},
-                    onSubmit = { submitted++ },
-                    onOpenResult = {},
-                    onActions = {},
-                )
-            }
-        }
+        search.renderStatic("note", results = listOf(search.result))
 
-        composeRule.onNodeWithTag("search-field").requestFocus()
-        composeRule.onNodeWithTag("search-field").performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.runOnIdle { assertEquals(1, submitted) }
-        composeRule.onNodeWithTag("search-results").assertIsFocused()
+        search.focusSearchField()
+        search.moveDownToResults()
+        search.assertSubmitted(1)
+        search.assertResultsFocused()
 
-        composeRule.onNodeWithTag("search-results").performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithTag("search-field").assertIsFocused()
+        search.moveUpToSearchField()
+        search.assertSearchFieldFocused()
     }
 
     @Test
     fun fieldHintsNameBackEraseWhileTextRemainsAndEraseOnTap() {
-        var query by mutableStateOf("note")
-        var backed = 0
-        composeRule.setContent {
-            FilesTheme {
-                SearchScreen(
-                    query = query,
-                    results = emptyList(),
-                    searching = false,
-                    scopePath = null,
-                    onQueryChange = { query = it },
-                    onSubmit = {},
-                    onOpenResult = {},
-                    onActions = {},
-                    onBack = { backed++ },
-                )
-            }
-        }
+        search.renderEditable("note", withBackHandler = true)
 
-        composeRule.onNodeWithText("Erase").assertExists()
-        composeRule.onNodeWithTag("hint-Back").performClick()
-        composeRule.runOnIdle { assertEquals("not", query) }
+        search.assertTextExists("Erase")
+        search.clickBackHint()
+        search.assertQuery("not")
 
-        composeRule.runOnUiThread { query = "" }
-        composeRule.onNodeWithText("Close").assertExists()
-        composeRule.onNodeWithTag("hint-Back").performClick()
-        composeRule.runOnIdle { assertEquals(1, backed) }
+        search.clearQuery()
+        search.assertTextExists("Close")
+        search.clickBackHint()
+        search.assertBacked(1)
     }
 
     @Test
     fun resultsHintSubmitsAndMovesFocusToTheResults() {
-        var submitted = 0
-        composeRule.setContent {
-            FilesTheme {
-                SearchScreen(
-                    query = "note",
-                    results = listOf(result),
-                    searching = false,
-                    scopePath = null,
-                    onQueryChange = {},
-                    onSubmit = { submitted++ },
-                    onOpenResult = {},
-                    onActions = {},
-                )
-            }
-        }
+        search.renderStatic("note", results = listOf(search.result))
 
-        composeRule.onNodeWithTag("hint-▼").performClick()
-        composeRule.runOnIdle { assertEquals(1, submitted) }
-        composeRule.onNodeWithTag("search-results").assertIsFocused()
-        composeRule.onNodeWithTag("hint-✱").assertExists()
-        composeRule.onNodeWithTag("hint-▲").assertExists()
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Back").assertDoesNotExist()
+        search.clickResultsHint()
+        search.assertSubmitted(1)
+        search.assertResultsFocused()
+        search.assertTagExists("hint-✱")
+        search.assertTagExists("hint-▲")
+        search.assertTagAbsent("hint-OK")
+        search.assertTagAbsent("hint-Back")
     }
 
     @Test
     fun hardwareBackErasesQueryWhileTextRemainsThenCloses() {
-        var query by mutableStateOf("note")
-        var backed = 0
-        composeRule.setContent {
-            FilesTheme {
-                SearchScreen(
-                    query = query,
-                    results = emptyList(),
-                    searching = false,
-                    scopePath = null,
-                    onQueryChange = { query = it },
-                    onSubmit = {},
-                    onOpenResult = {},
-                    onActions = {},
-                    onBack = { backed++ },
-                )
-            }
-        }
+        search.renderEditable("note", withBackHandler = true)
 
-        composeRule.onNodeWithTag("search-field").assertIsFocused()
-        setImeVisible(false)
-        composeRule.onNodeWithText("Erase").assertExists()
+        search.assertSearchFieldFocused()
+        search.setImeVisible(false)
+        search.assertTextExists("Erase")
 
-        pressBack()
-        composeRule.runOnIdle { assertEquals("not", query) }
-        pressBack()
-        composeRule.runOnIdle { assertEquals("no", query) }
-        pressBack()
-        composeRule.runOnIdle { assertEquals("n", query) }
-        pressBack()
-        composeRule.runOnIdle { assertEquals("", query) }
+        search.pressHardwareBack()
+        search.assertQuery("not")
+        search.pressHardwareBack()
+        search.assertQuery("no")
+        search.pressHardwareBack()
+        search.assertQuery("n")
+        search.pressHardwareBack()
+        search.assertQuery("")
 
-        composeRule.onNodeWithText("Close").assertExists()
-        pressBack()
-        composeRule.runOnIdle { assertEquals(1, backed) }
+        search.assertTextExists("Close")
+        search.pressHardwareBack()
+        search.assertBacked(1)
     }
 
     @Test
     fun backHintNamesEraseWhileTextRemainsEvenWithTheImeUp() {
-        var query by mutableStateOf("note")
-        var backed = 0
-        composeRule.setContent {
-            FilesTheme {
-                SearchScreen(
-                    query = query,
-                    results = emptyList(),
-                    searching = false,
-                    scopePath = null,
-                    onQueryChange = { query = it },
-                    onSubmit = {},
-                    onOpenResult = {},
-                    onActions = {},
-                    onBack = { backed++ },
-                )
-            }
-        }
+        search.renderEditable("note", withBackHandler = true)
 
         // TT9 on the F25 maps Back to its backspace key, so hardware Back
         // erases while text remains instead of hiding the IME. The hint must
         // name that, and tapping it is the fallback for the swallowed press.
-        setImeVisible(true)
-        composeRule.onNodeWithText("Erase").assertExists()
-        composeRule.onNodeWithText("Close").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Back").performClick()
-        composeRule.runOnIdle { assertEquals("not", query) }
+        search.setImeVisible(true)
+        search.assertTextExists("Erase")
+        search.assertTextAbsent("Close")
+        search.clickBackHint()
+        search.assertQuery("not")
 
-        composeRule.runOnUiThread { query = "" }
-        composeRule.onNodeWithText("Close").assertExists()
-        composeRule.onNodeWithText("Erase").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-Back").performClick()
-        composeRule.runOnIdle { assertEquals(1, backed) }
+        search.clearQuery()
+        search.assertTextExists("Close")
+        search.assertTextAbsent("Erase")
+        search.clickBackHint()
+        search.assertBacked(1)
     }
 
     @Test
     fun failureAndTruncationAreNotDisplayedAsAnEmptyResultSet() {
-        composeRule.setContent {
-            FilesTheme {
-                SearchScreen(
-                    query = "file", results = emptyList(), searching = false,
-                    scopePath = null, onQueryChange = {}, onSubmit = {}, onOpenResult = {}, onActions = {},
-                    error = ListingError.Unavailable, truncated = true,
-                )
-            }
-        }
+        search.renderStatic(
+            query = "file",
+            results = emptyList(),
+            error = ListingError.Unavailable,
+            truncated = true,
+        )
 
-        composeRule.onNodeWithText("Storage or MediaStore is unavailable").assertExists()
-        composeRule.onNodeWithText("Not all files were searched; the result limit or folder depth was reached.").assertExists()
-        composeRule.onNodeWithText("No files match").assertDoesNotExist()
+        search.assertTextExists("Storage or MediaStore is unavailable")
+        search.assertTextExists("Not all files were searched; the result limit or folder depth was reached.")
+        search.assertTextAbsent("No files match")
     }
 }

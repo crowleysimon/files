@@ -2,19 +2,11 @@ package com.crowleysimon.files.integration
 
 import android.content.Intent
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
 import com.crowleysimon.files.data.RecentOpenEntity
+import com.crowleysimon.files.testing.robots.flows.FilesActionsFlowRobot
+import com.crowleysimon.files.testing.robots.flows.FilesBrowseFlowRobot
+import com.crowleysimon.files.testing.robots.flows.FilesEditNameFlowRobot
+import com.crowleysimon.files.testing.robots.flows.FilesSearchFlowRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -23,34 +15,36 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowToast
 
 @HiltAndroidTest
 class MainActivityBrowseFlowTest : IntegrationTestBase() {
+    private val browse = FilesBrowseFlowRobot(app, home)
+    private val search = FilesSearchFlowRobot(app, home)
+    private val actions = FilesActionsFlowRobot(app)
+    private val editName = FilesEditNameFlowRobot(app)
+
     @Test
     fun recentsLoadAndTabsSwitchWithArrowKeys() {
-        waitForText("one.txt")
+        home.awaitFile("one.txt")
 
-        focusHome()
-        pressHome(Key.DirectionRight)
-        waitForText("Documents")
-        composeRule.onNodeWithText("Test storage").assertIsDisplayed()
+        home.focusFiles()
+        home.pressGridKey(Key.DirectionRight)
+        home.awaitFile("Documents")
+        home.assertFileDisplayed("Test storage")
 
-        pressHome(Key.DirectionLeft)
-        waitForText("one.txt")
+        home.pressGridKey(Key.DirectionLeft)
+        home.awaitFile("one.txt")
     }
 
     @Test
     fun enteringAFolderAndOpeningAFileUsesTheRealProviderAndRoom() {
         registerViewHandler()
-        waitForText("one.txt")
-        openDocuments()
+        home.awaitFile("one.txt")
+        browse.openDocuments()
 
-        composeRule.onNodeWithText("note.md").performClick()
-        composeRule.waitUntil(5_000) {
-            shadowOf(composeRule.activity).peekNextStartedActivity() != null
-        }
+        browse.openNote()
+        browse.awaitActivityStarted()
 
         val chooser = nextStartedIntent()
         assertNotNull(chooser)
@@ -59,25 +53,20 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
         assertNotNull(inner)
         assertEquals("content", inner!!.data?.scheme)
         assertEquals(
-            "${composeRule.activity.packageName}.fileprovider",
+            "${activity.packageName}.fileprovider",
             inner.data?.authority,
         )
 
-        composeRule.waitUntil(5_000) {
-            runBlocking { recentOpens.all().any { it.path == fixture.note.absolutePath } }
-        }
+        browse.awaitRecentOpen(recentOpens, fixture.note.absolutePath)
     }
 
     @Test
     fun openingAFileWithNoHandlerShowsToastInsteadOfChooser() {
-        waitForText("one.txt")
-        openDocuments()
+        home.awaitFile("one.txt")
+        browse.openDocuments()
 
-        composeRule.onNodeWithText("note.md").performClick()
-        composeRule.waitUntil(5_000) {
-            ShadowToast.getTextOfLatestToast() != null ||
-                shadowOf(composeRule.activity).peekNextStartedActivity() != null
-        }
+        browse.openNote()
+        browse.awaitFileOpenResult()
 
         assertNull(nextStartedIntent())
         assertEquals("No app can open this file", ShadowToast.getTextOfLatestToast())
@@ -85,234 +74,156 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
 
     @Test
     fun backWalksFromFolderToRootToRecent() {
-        waitForText("one.txt")
-        openDocuments()
+        home.awaitFile("one.txt")
+        browse.openDocuments()
 
         back()
-        waitForText("archive.zip")
+        home.awaitFile("archive.zip")
         back()
-        waitForText("Documents")
+        home.awaitFile("Documents")
         back()
-        waitForText("one.txt")
+        home.awaitFile("one.txt")
     }
 
     @Test
     fun searchFromThePoundKeyOpensAResultThroughTheRealActivityPath() {
         registerViewHandler()
-        waitForText("one.txt")
-        focusHome()
-        dispatchHardware(android.view.KeyEvent.KEYCODE_POUND)
-        waitForTag("search-field")
+        home.awaitFile("one.txt")
+        search.openWithPoundKeyAfterFocusingHome()
 
-        composeRule.onNodeWithTag("search-field").performTextInput("note")
-        composeRule.onNodeWithTag("search-field").performKeyInput { pressKey(Key.DirectionDown) }
-        waitForText("note.md")
-        composeRule.onNodeWithTag("search-results").requestFocus()
-        composeRule.onNodeWithTag("search-results").performKeyInput { pressKey(Key.DirectionCenter) }
+        search.enterQuery("note")
+        search.moveDownToResults()
+        home.awaitFile("note.md")
+        search.focusResults()
+        search.openFocusedResult()
 
-        composeRule.waitUntil(5_000) {
-            org.robolectric.Shadows.shadowOf(composeRule.activity).peekNextStartedActivity() != null
-        }
+        browse.awaitActivityStarted()
         assertEquals(Intent.ACTION_CHOOSER, nextStartedIntent()?.action)
 
         back()
-        waitForText("one.txt")
+        home.awaitFile("one.txt")
     }
 
     @Test
     fun callStarAndPoundWhileTheSearchFieldIsFocusedAreConsumedBeforeTheImeAndStayInert() {
-        waitForText("one.txt")
-        focusHome()
-        dispatchHardware(android.view.KeyEvent.KEYCODE_POUND)
-        waitForTag("search-field")
-        composeRule.onNodeWithTag("search-field").performTextInput("note")
-        composeRule.waitForIdle()
+        home.awaitFile("one.txt")
+        search.openWithPoundKeyAfterFocusingHome()
+        search.enterQuery("note")
+        search.waitForIdle()
 
-        listOf(
-            android.view.KeyEvent.KEYCODE_CALL,
-            android.view.KeyEvent.KEYCODE_STAR,
-            android.view.KeyEvent.KEYCODE_POUND,
-        ).forEach { keyCode ->
-            listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP).forEach { action ->
-                assertTrue(
-                    "$keyCode action $action with the search field focused must be consumed before the IME",
-                    dispatchBeforeIme(keyCode, action),
-                )
-                composeRule.onNodeWithTag("search-field").assertIsFocused()
-                assertEquals("note", editableText("search-field"))
-            }
-        }
+        search.assertSystemShortcutsAreConsumedAndLeaveQueryAlone()
     }
 
     @Test
     fun starWhileTheRenameFieldIsFocusedIsConsumedBeforeTheImeAndLeavesTheNameAlone() {
-        waitForText("one.txt")
-        openDocuments()
-        focusHome()
-        pressHome(Key.Two)
-        composeRule.onNodeWithText("note.md").assertIsSelected()
-        dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
-        waitForText("Actions")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Three) }
-        waitForTag("edit-name-field")
-        composeRule.onNodeWithTag("edit-name-field").assertIsFocused()
-        assertEquals("note.md", editableText("edit-name-field"))
+        home.awaitFile("one.txt")
+        browse.openDocuments()
+        browse.selectNoteForAction()
+        actions.openWithStar()
+        actions.focusList()
+        actions.chooseRename()
+        editName.awaitField()
+        editName.assertFocused()
+        editName.assertName("note.md")
 
-        listOf(
-            android.view.KeyEvent.KEYCODE_CALL,
-            android.view.KeyEvent.KEYCODE_STAR,
-            android.view.KeyEvent.KEYCODE_POUND,
-        ).forEach { keyCode ->
-            listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP).forEach { action ->
-                assertTrue(
-                    "$keyCode action $action with the rename field focused must be consumed before the IME",
-                    dispatchBeforeIme(keyCode, action),
-                )
-                composeRule.onNodeWithTag("edit-name-field").assertIsFocused()
-                assertEquals("note.md", editableText("edit-name-field"))
-            }
-        }
+        editName.assertSystemShortcutsAreConsumedAndLeaveNameAlone()
     }
 
     @Test
     fun keypadDigitsOnSearchAndRenameFieldsAreConsumedBeforeTheImeAndStayDigits() {
-        waitForText("one.txt")
-        focusHome()
-        dispatchHardware(android.view.KeyEvent.KEYCODE_POUND)
-        waitForTag("search-field")
-        composeRule.onNodeWithTag("search-field").performTextInput("note")
-        composeRule.waitForIdle()
+        home.awaitFile("one.txt")
+        search.openWithPoundKeyAfterFocusingHome()
+        search.enterQuery("note")
+        search.waitForIdle()
 
-        listOf(
-            android.view.KeyEvent.KEYCODE_8,
-            android.view.KeyEvent.KEYCODE_3,
-        ).forEach { keyCode ->
-            listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP).forEach { action ->
-                assertTrue(
-                    "$keyCode action $action with the search field focused must be consumed before the IME",
-                    dispatchBeforeIme(keyCode, action),
-                )
-                composeRule.onNodeWithTag("search-field").assertIsFocused()
-            }
-        }
-        assertEquals("note83", editableText("search-field"))
+        search.assertKeypadDigitsAreConsumedAndStayDigits()
 
-        composeRule.onNodeWithTag("search-field").performKeyInput { pressKey(Key.DirectionDown) }
+        search.moveDownToResults()
         back()
-        waitForText("one.txt")
+        home.awaitFile("one.txt")
 
-        openDocuments()
-        focusHome()
-        pressHome(Key.Two)
-        composeRule.onNodeWithText("note.md").assertIsSelected()
-        dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
-        waitForText("Actions")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Three) }
-        waitForTag("edit-name-field")
-        composeRule.onNodeWithTag("edit-name-field").assertIsFocused()
+        browse.openDocuments()
+        browse.selectNoteForAction()
+        actions.openWithStar()
+        actions.focusList()
+        actions.chooseRename()
+        editName.awaitField()
+        editName.assertFocused()
 
-        listOf(
-            android.view.KeyEvent.KEYCODE_8,
-            android.view.KeyEvent.KEYCODE_3,
-        ).forEach { keyCode ->
-            listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP).forEach { action ->
-                assertTrue(
-                    "$keyCode action $action with the rename field focused must be consumed before the IME",
-                    dispatchBeforeIme(keyCode, action),
-                )
-                composeRule.onNodeWithTag("edit-name-field").assertIsFocused()
-            }
-        }
-        assertEquals("83", editableText("edit-name-field"))
+        editName.assertKeypadDigitsAreConsumedAndStayDigits()
     }
 
     @Test
     fun searchQueryIsDiscardedAfterLeavingTheScreen() {
-        waitForText("one.txt")
-        focusHome()
-        composeRule.onNodeWithTag("hint-#").performClick()
-        waitForTag("search-field")
+        home.awaitFile("one.txt")
+        home.focusFiles()
+        search.openFromHint()
 
-        composeRule.onNodeWithTag("search-field").performTextInput("note")
-        composeRule.onNodeWithTag("search-field").performKeyInput { pressKey(Key.DirectionDown) }
-        waitForText("note.md")
+        search.enterQuery("note")
+        search.moveDownToResults()
+        home.awaitFile("note.md")
         back()
-        waitForText("one.txt")
+        home.awaitFile("one.txt")
 
-        composeRule.onNodeWithTag("hint-#").performClick()
-        waitForTag("search-field")
-        val text = composeRule.onNodeWithTag("search-field")
-            .fetchSemanticsNode()
-            .config[SemanticsProperties.EditableText]
-            .text
-        assertEquals("", text)
+        search.openFromHint()
+        search.assertQuery("")
     }
 
     @Test
     fun starOpensActionsAndTheNumberedDetailsRoute() {
-        waitForText("one.txt")
-        focusHome()
-        dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
-        waitForText("Actions")
+        home.awaitFile("one.txt")
+        home.focusFiles()
+        actions.openWithStar()
 
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Eight) }
+        actions.focusList()
+        actions.waitForIdle()
+        actions.chooseDetails()
         waitForText("Details")
-        composeRule.onNodeWithText("one.txt").assertIsDisplayed()
+        home.assertFileDisplayed("one.txt")
 
         back()
         waitForText("Actions")
         back()
-        waitForText("one.txt")
+        home.awaitFile("one.txt")
     }
 
     @Test
     fun newFolderAndRenameWriteRealFiles() {
-        waitForText("one.txt")
-        openDocuments()
+        home.awaitFile("one.txt")
+        browse.openDocuments()
 
-        focusHome()
-        dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
-        waitForText("Actions")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Seven) }
+        home.focusFiles()
+        actions.openWithStar()
+        actions.focusList()
+        actions.chooseNewFolder()
         waitForText("New folder")
-        composeRule.onNodeWithTag("edit-name-field").performTextInput("Archive")
-        composeRule.onNodeWithTag("edit-name-field").performKeyInput { pressKey(Key.DirectionCenter) }
-        waitForText("note.md")
+        editName.typeName("Archive")
+        editName.submit()
+        home.awaitFile("note.md")
         assertTrue(fixture.file("Documents/sub/Archive").isDirectory)
 
-        focusHome()
-        pressHome(Key.Two)
-        composeRule.onNodeWithText("note.md").assertIsSelected()
-        dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
-        waitForText("Actions")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Three) }
-        waitForTag("edit-name-field")
-        composeRule.onNodeWithTag("edit-name-field").performTextReplacement("renamed.md")
-        composeRule.onNodeWithTag("edit-name-field").performKeyInput { pressKey(Key.DirectionCenter) }
-        waitForText("renamed.md")
+        browse.selectNoteForAction()
+        actions.openWithStar()
+        actions.focusList()
+        actions.chooseRename()
+        editName.awaitField()
+        editName.replaceName("renamed.md")
+        editName.submit()
+        home.awaitFile("renamed.md")
         assertFalse(fixture.note.exists())
         assertTrue(fixture.file("Documents/renamed.md").isFile)
     }
 
     @Test
     fun deleteCancelKeepsAndConfirmDeletesTheFileAndItsOpenHistory() {
-        waitForText("one.txt")
-        openDocuments()
+        home.awaitFile("one.txt")
+        browse.openDocuments()
         runBlocking { recentOpens.upsert(RecentOpenEntity(fixture.note.absolutePath, 123L)) }
 
-        focusHome()
-        pressHome(Key.Two)
-        composeRule.onNodeWithText("note.md").assertIsSelected()
-        dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
-        waitForText("Actions")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Seven) }
+        browse.selectNoteForAction()
+        actions.openWithStar()
+        actions.focusList()
+        actions.chooseDelete()
         waitForText("Delete")
 
         back()
@@ -320,32 +231,18 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
         assertTrue(fixture.note.isFile)
 
         back()
-        waitForText("note.md")
-        focusHome()
-        pressHome(Key.Two)
-        composeRule.onNodeWithText("note.md").assertIsSelected()
-        dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
-        waitForText("Actions")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Seven) }
+        home.awaitFile("note.md")
+        browse.selectNoteForAction()
+        actions.openWithStar()
+        actions.focusList()
+        actions.chooseDelete()
         waitForText("Delete")
-        composeRule.onNodeWithTag("confirm-action").performClick()
+        actions.confirmAction()
 
         waitForText("Changed 1 item")
-        composeRule.onNodeWithTag("hint-OK").performClick()
-        waitForText("report.txt")
+        home.clickHint("OK")
+        home.awaitFile("report.txt")
         assertFalse(fixture.note.exists())
-        composeRule.waitUntil(5_000) {
-            runBlocking { recentOpens.all().none { it.path == fixture.note.absolutePath } }
-        }
-    }
-
-    private fun openDocuments() {
-        focusHome()
-        pressHome(Key.DirectionRight)
-        waitForText("Documents")
-        pressHome(Key.Two)
-        pressHome(Key.DirectionCenter)
-        waitForText("note.md")
+        browse.awaitRecentOpenRemoved(recentOpens, fixture.note.absolutePath)
     }
 }

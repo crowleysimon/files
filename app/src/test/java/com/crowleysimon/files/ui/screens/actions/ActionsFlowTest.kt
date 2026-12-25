@@ -1,12 +1,7 @@
 package com.crowleysimon.files.ui.screens.actions
 
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
-import com.crowleysimon.files.ui.theme.FilesTheme
+import com.crowleysimon.files.testing.robots.ScreenTestHarness
+import com.crowleysimon.files.testing.robots.actions.ActionsRobot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -20,7 +15,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class ActionsFlowTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val harness = ScreenTestHarness()
+
+    private val robot = ActionsRobot(harness)
 
     @Test
     fun fileActionsAreNumberedAndCappedAtNine() {
@@ -95,40 +92,30 @@ class ActionsFlowTest {
     @Test
     fun numberShortcutRunsTheMatchingAction() {
         var ran: ActionId? = null
-        composeRule.setContent {
-            FilesTheme {
-                ActionsScreen(
-                    items = listOf(
-                        ActionItem(ActionId.OPEN, com.crowleysimon.files.R.string.action_open),
-                        ActionItem(ActionId.SHARE, com.crowleysimon.files.R.string.action_share),
-                    ),
-                    onAction = { ran = it },
-                )
-            }
-        }
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Two) }
-        composeRule.runOnIdle { assertEquals(ActionId.SHARE, ran) }
+        robot.show(
+            items = listOf(
+                ActionItem(ActionId.OPEN, com.crowleysimon.files.R.string.action_open),
+                ActionItem(ActionId.SHARE, com.crowleysimon.files.R.string.action_share),
+            ),
+            onAction = { ran = it },
+        )
+        robot.runSecondActionShortcut()
+        assertEquals(ActionId.SHARE, robot.readSelected { ran })
     }
 
     @Test
     fun okRunsSelectedActionAndHintBarIsHidden() {
         var ran: ActionId? = null
-        composeRule.setContent {
-            FilesTheme {
-                ActionsScreen(
-                    items = listOf(
-                        ActionItem(ActionId.OPEN, com.crowleysimon.files.R.string.action_open),
-                        ActionItem(ActionId.SHARE, com.crowleysimon.files.R.string.action_share),
-                    ),
-                    onAction = { ran = it },
-                )
-            }
-        }
+        robot.show(
+            items = listOf(
+                ActionItem(ActionId.OPEN, com.crowleysimon.files.R.string.action_open),
+                ActionItem(ActionId.SHARE, com.crowleysimon.files.R.string.action_share),
+            ),
+            onAction = { ran = it },
+        )
 
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.runOnIdle { assertEquals(ActionId.OPEN, ran) }
+        robot.assertHintBarAbsent()
+        robot.runSelectedAction()
+        assertEquals(ActionId.OPEN, robot.readSelected { ran })
     }
 }
