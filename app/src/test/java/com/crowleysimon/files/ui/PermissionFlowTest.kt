@@ -1,14 +1,7 @@
 package com.crowleysimon.files.ui
 
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
-import com.crowleysimon.files.ui.screens.permission.PermissionScreen
-import com.crowleysimon.files.ui.theme.FilesTheme
+import com.crowleysimon.files.testing.robots.ScreenTestHarness
+import com.crowleysimon.files.testing.robots.permissions.PermissionScreenRobot
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -20,22 +13,18 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class PermissionFlowTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val screen = ScreenTestHarness()
+
+    private val permission = PermissionScreenRobot(screen)
 
     @Test
     fun callOpensTheAllFilesAccessSettings() {
         var opened = false
-        composeRule.setContent {
-            FilesTheme {
-                PermissionScreen(hasAccess = false, onOpenSettings = { opened = true })
-            }
-        }
+        permission.show(onOpenSettings = { opened = true })
 
-        val button = composeRule.onNodeWithTag("permission-open-settings")
-        button.assertTextContains("Open settings")
-        button.requestFocus()
-        button.performKeyInput { pressKey(Key.Call) }
+        permission.assertSettingsActionLabel()
+        permission.openSettingsWithCall()
 
-        composeRule.runOnIdle { assertTrue(opened) }
+        screen.runOnIdle { assertTrue(opened) }
     }
 }

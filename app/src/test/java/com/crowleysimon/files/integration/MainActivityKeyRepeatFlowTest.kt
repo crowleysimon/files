@@ -1,12 +1,7 @@
 package com.crowleysimon.files.integration
 
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
+import com.crowleysimon.files.testing.robots.flows.FilesHardwareFlowRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -15,31 +10,33 @@ import org.robolectric.Shadows.shadowOf
 
 @HiltAndroidTest
 class MainActivityKeyRepeatFlowTest : IntegrationTestBase() {
+    private val hardware = FilesHardwareFlowRobot(app)
+
     @Test
     fun repeatedDirectionPressesMoveMoreThanOneRow() {
-        waitForText("one.txt")
-        focusHome()
+        home.awaitFile("one.txt")
+        home.focusFiles()
 
-        pressHome(Key.DirectionDown)
-        pressHome(Key.DirectionDown)
+        home.pressGridKey(Key.DirectionDown)
+        home.pressGridKey(Key.DirectionDown)
 
-        composeRule.onNodeWithText("photo.jpg").assertIsSelected()
+        home.assertFileSelected("photo.jpg")
     }
 
     @Test
     fun heldCallOpensAtMostOneChooser() {
         registerViewHandler()
-        waitForText("one.txt")
-        focusHome()
+        home.awaitFile("one.txt")
+        home.focusFiles()
 
-        dispatchHardware(android.view.KeyEvent.KEYCODE_CALL, repeat = 0)
-        composeRule.waitUntil(5_000) { shadowOf(composeRule.activity).peekNextStartedActivity() != null }
+        hardware.pressCall(repeat = 0)
+        hardware.awaitActivityStarted()
         assertEquals(
             android.content.Intent.ACTION_CHOOSER,
-            shadowOf(composeRule.activity).nextStartedActivity?.action,
+            shadowOf(activity).nextStartedActivity?.action,
         )
 
-        dispatchHardware(android.view.KeyEvent.KEYCODE_CALL, repeat = 1)
-        assertNull(shadowOf(composeRule.activity).peekNextStartedActivity())
+        hardware.pressCall(repeat = 1)
+        assertNull(shadowOf(activity).peekNextStartedActivity())
     }
 }

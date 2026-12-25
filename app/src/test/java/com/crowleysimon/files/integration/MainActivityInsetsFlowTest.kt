@@ -1,69 +1,55 @@
 package com.crowleysimon.files.integration
 
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
+import com.crowleysimon.files.testing.robots.flows.FilesActionsFlowRobot
+import com.crowleysimon.files.testing.robots.flows.FilesHintBarFlowRobot
+import com.crowleysimon.files.testing.robots.flows.FilesSearchFlowRobot
 import dagger.hilt.android.testing.HiltAndroidTest
-import org.junit.Assert.assertEquals
 import org.junit.Test
 
 @HiltAndroidTest
 class MainActivityInsetsFlowTest : IntegrationTestBase() {
+    private val search = FilesSearchFlowRobot(app, home)
+    private val actions = FilesActionsFlowRobot(app)
+    private val hintBar = FilesHintBarFlowRobot(app)
+
     @Test
     fun hintBarStaysPinnedAcrossHomeActionsDetailsSearchStorageAndSettings() {
-        waitForText("one.txt")
-        assertPinned()
+        home.awaitFile("one.txt")
+        hintBar.assertPinnedToBottom()
 
-        focusHome()
-        dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
-        waitForText("Actions")
-        assertHidden()
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Eight) }
+        home.focusFiles()
+        actions.openWithStar()
+        hintBar.assertHidden()
+        actions.focusList()
+        actions.chooseDetails()
         waitForText("Details")
-        assertHidden()
+        hintBar.assertHidden()
         back()
         waitForText("Actions")
         back()
-        waitForText("one.txt")
+        home.awaitFile("one.txt")
 
-        composeRule.onNodeWithTag("hint-#").performClick()
-        waitForTag("search-field")
-        assertPinned()
+        search.openFromHint()
+        hintBar.assertPinnedToBottom()
         back()
-        waitForText("one.txt")
+        home.awaitFile("one.txt")
 
-        focusHome()
-        pressHome(Key.DirectionRight)
-        waitForText("Documents")
-        pressHome(Key.DirectionDown)
-        pressHome(Key.DirectionDown)
-        dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
-        waitForText("Actions")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Four) }
+        home.focusFiles()
+        home.pressGridKey(Key.DirectionRight)
+        home.awaitFile("Documents")
+        home.pressGridKey(Key.DirectionDown)
+        home.pressGridKey(Key.DirectionDown)
+        actions.openWithStar()
+        actions.focusList()
+        actions.chooseStorage()
         waitForText("Storage")
-        assertHidden()
+        hintBar.assertHidden()
         back()
         waitForText("Actions")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Five) }
+        actions.focusList()
+        actions.chooseSettings()
         waitForText("Settings")
-        assertPinned()
-    }
-
-    private fun assertPinned() {
-        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
-        val bar = composeRule.onNodeWithTag("hint-bar").getUnclippedBoundsInRoot()
-        assertEquals(root.bottom.value, bar.bottom.value, 1f)
-    }
-
-    private fun assertHidden() {
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        hintBar.assertPinnedToBottom()
     }
 }
