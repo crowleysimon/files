@@ -4,11 +4,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
-import com.crowleysimon.files.testing.robots.flows.FilesActionsFlowRobot
-import com.crowleysimon.files.testing.robots.flows.FilesBrowseFlowRobot
-import com.crowleysimon.files.testing.robots.flows.FilesEditNameFlowRobot
-import com.crowleysimon.files.testing.robots.flows.FilesHardwareFlowRobot
-import com.crowleysimon.files.testing.robots.flows.FilesSearchFlowRobot
+import android.view.KeyEvent
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,45 +16,37 @@ import org.robolectric.Shadows.shadowOf
 
 @HiltAndroidTest
 class MainActivityEdgeAndRepeatFlowTest : IntegrationTestBase() {
-    private val browse = FilesBrowseFlowRobot(app, home)
-    private val search = FilesSearchFlowRobot(app, home)
-    private val actions = FilesActionsFlowRobot(app)
-    private val editName = FilesEditNameFlowRobot(app)
-    private val hardware = FilesHardwareFlowRobot(app)
-
     @Test
     fun renameValidationErrorsBlockSaveUntilCorrected() {
-        home.awaitFile("one.txt")
-        browse.openDocuments()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
         // Focus note.md (item 2) -> * -> Rename (3).
-        browse.selectNoteForAction()
-        actions.openWithStarAwaitingList()
-        actions.focusList()
-        actions.waitForIdle()
-        actions.chooseRename()
-        editName.awaitField()
+        home.focusAt(2, "note.md")
+        app.actions.openWithStar()
+        app.actions.choose(3)
+        app.editName.awaitField()
 
         // Unchanged name is rejected.
-        editName.submit()
-        editName.awaitValidationError("That is already the name.")
+        app.editName.submit()
+        app.editName.awaitValidationError("That is already the name.")
 
         // Path separator is rejected.
-        editName.replaceName("bad/name.md")
-        editName.submit()
-        editName.awaitValidationError("A name cannot contain / or \\")
+        app.editName.replaceName("bad/name.md")
+        app.editName.submit()
+        app.editName.awaitValidationError("A name cannot contain / or \\")
 
         // Existing sibling name is rejected by real filesystem check.
-        editName.replaceName("report.txt")
-        editName.submit()
-        editName.awaitValidationError("A file or folder with that name already exists")
+        app.editName.replaceName("report.txt")
+        app.editName.submit()
+        app.editName.awaitValidationError("A file or folder with that name already exists")
         assertTrue(fixture.note.isFile)
         assertTrue(fixture.report.isFile)
 
         // Valid name succeeds and persists to disk.
-        editName.replaceName("fixed.md")
-        editName.submit()
-        home.awaitFile("fixed.md")
+        app.editName.replaceName("fixed.md")
+        app.editName.submit()
+        home.awaitEntry("fixed.md")
         assertFalse(fixture.note.exists())
         assertTrue(fixture.file("Documents/fixed.md").isFile)
     }
@@ -66,16 +54,14 @@ class MainActivityEdgeAndRepeatFlowTest : IntegrationTestBase() {
     @Test
     fun shareActionLaunchesSendChooserWithFileProviderUri() {
         registerSendHandler()
-        home.awaitFile("one.txt")
-        home.focusFiles()
+        home.awaitEntry("one.txt")
+        home.focus()
 
         // Recent tab focuses one.txt -> * -> Share (2).
-        actions.openWithStarAwaitingList()
-        actions.focusList()
-        actions.waitForIdle()
-        actions.chooseShare()
+        app.actions.openWithStar()
+        app.actions.choose(2)
 
-        hardware.awaitActivityStarted()
+        app.awaitActivityStarted()
 
         val chooser = nextStartedIntent()
         assertNotNull(chooser)
@@ -90,35 +76,35 @@ class MainActivityEdgeAndRepeatFlowTest : IntegrationTestBase() {
         assertTrue((sendIntent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
 
         // Actions popped back to Home after launching share.
-        home.awaitFile("one.txt")
-        actions.assertListAbsent()
+        home.awaitEntry("one.txt")
+        app.actions.assertClosed()
     }
 
     @Test
     fun heldHardwareKeyStreamsCollapseToSingleAction() {
         registerViewHandler()
-        home.awaitFile("one.txt")
-        home.focusFiles()
+        home.awaitEntry("one.txt")
+        home.focus()
 
         // Held * stream: DOWN(0), DOWN(1), DOWN(2), DOWN(3), UP(3) pushes Actions only once.
-        hardware.holdStar(repeats = 3)
-        waitForTag("actions-list")
-        back()
-        home.awaitFile("one.txt")
-        actions.assertListAbsent()
+        app.holdKey(KeyEvent.KEYCODE_STAR, repeats = 3)
+        app.actions.awaitOpen()
+        app.back()
+        home.awaitEntry("one.txt")
+        app.actions.assertClosed()
 
         // Held # stream pushes Search only once.
-        home.focusFiles()
-        hardware.holdPound(repeats = 3)
-        search.awaitField()
-        back()
-        home.awaitFile("one.txt")
-        search.assertFieldAbsent()
+        home.focus()
+        app.holdKey(KeyEvent.KEYCODE_POUND, repeats = 3)
+        app.search.awaitField()
+        app.back()
+        home.awaitEntry("one.txt")
+        app.search.assertFieldAbsent()
 
         // Held Call stream starts at most one chooser.
-        home.focusFiles()
-        hardware.holdCall(repeats = 3)
-        hardware.awaitActivityStarted()
+        home.focus()
+        app.holdKey(KeyEvent.KEYCODE_CALL, repeats = 3)
+        app.awaitActivityStarted()
         assertEquals(Intent.ACTION_CHOOSER, nextStartedIntent()?.action)
         assertNull(shadowOf(activity).peekNextStartedActivity())
     }

@@ -11,10 +11,7 @@ class MultiPickerRobot : PickerActivityRobot(
 ) {
     fun awaitFile(name: String) = awaitText(name)
 
-    fun focusFiles() {
-        focusTag(HOME_LIST)
-        waitForIdle()
-    }
+    fun focusFiles() = focusTag(HOME_LIST)
 
     fun startSelectionWithCallHint() {
         observeResultActivity()

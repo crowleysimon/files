@@ -1,7 +1,5 @@
 package com.crowleysimon.files.integration
 
-import com.crowleysimon.files.testing.robots.storage.FilesStorageRobot
-import com.crowleysimon.files.testing.robots.storage.SettingsRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
 import org.junit.Assert.assertTrue
@@ -9,125 +7,121 @@ import org.junit.Test
 
 @HiltAndroidTest
 class MainActivitySettingsAndStorageFlowTest : IntegrationTestBase() {
-    private val files = FilesStorageRobot(app)
-    private val settings = SettingsRobot(app, files)
-
     @Test
     fun showHiddenToggleRevealsDotfilePersistsAcrossRecreationAndHidesAgain() {
         val hidden = File(fixture.documents, ".secret.txt").apply { writeText("top secret") }
         assertTrue(hidden.isFile)
 
-        files.awaitFile("one.txt")
-        files.openDocumentsFromRecent()
-        files.assertFileAbsent(".secret.txt")
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
+        home.assertEntryAbsent(".secret.txt")
 
         // Navigate back to Files root and open Settings via * -> 5.
-        files.goBack()
-        files.awaitFile("archive.zip")
-        files.goBack()
-        files.awaitFile("Documents")
-        settings.openFromFilesRoot()
+        app.back()
+        home.awaitEntry("archive.zip")
+        app.back()
+        home.awaitEntry("Documents")
+        app.settings.openFromFilesRoot()
 
         // Settings rows: 0=Sort, 1=Order, 2=Hidden files.
-        settings.showHiddenFiles()
+        app.settings.showHiddenFiles()
 
         // Return to Documents: .secret.txt should now be visible.
-        files.goBack()
-        files.awaitActions()
-        files.goBack()
-        files.awaitFile("Documents")
-        files.enterDocumentsFromFilesRoot()
-        files.awaitFile(".secret.txt")
+        app.back()
+        app.actions.awaitOpen()
+        app.back()
+        home.awaitEntry("Documents")
+        home.openFolderAt(position = 2, expectedEntry = ".secret.txt")
 
         // Recreate activity: real DataStore preserves showHidden = true.
-        files.recreateActivity()
-        files.awaitFile(".secret.txt")
+        app.recreateActivity()
+        home.awaitEntry(".secret.txt")
 
         // Toggle Hidden files back to Hidden and confirm dotfile disappears.
-        files.goBack()
-        files.awaitFile("archive.zip")
-        files.goBack()
-        files.awaitFile("Documents")
-        settings.openFromFilesRoot()
-        settings.hideHiddenFiles()
+        app.back()
+        home.awaitEntry("archive.zip")
+        app.back()
+        home.awaitEntry("Documents")
+        app.settings.openFromFilesRoot()
+        app.settings.hideHiddenFiles()
 
-        files.goBack()
-        files.awaitActions()
-        files.goBack()
-        files.awaitFile("Documents")
-        files.enterDocumentsFromFilesRoot()
-        files.awaitFile("note.md")
-        files.assertFileAbsent(".secret.txt")
+        app.back()
+        app.actions.awaitOpen()
+        app.back()
+        home.awaitEntry("Documents")
+        home.openFolderAt(position = 2, expectedEntry = "note.md")
+        home.assertEntryAbsent(".secret.txt")
     }
 
     @Test
     fun sortOrderDescendingReversesFilesInFolder() {
-        files.awaitFile("one.txt")
-        files.openDocumentsFromRecent()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
-        val ascNoteTop = files.fileTop("note.md")
-        val ascReportTop = files.fileTop("report.txt")
+        val ascNoteTop = home.entryTop("note.md")
+        val ascReportTop = home.entryTop("report.txt")
         assertTrue("Expected note.md above report.txt in ascending order", ascNoteTop < ascReportTop)
 
-        files.goBack()
-        files.awaitFile("archive.zip")
-        files.goBack()
-        files.awaitFile("Documents")
-        settings.openFromFilesRoot()
+        app.back()
+        home.awaitEntry("archive.zip")
+        app.back()
+        home.awaitEntry("Documents")
+        app.settings.openFromFilesRoot()
 
         // Row 1 is Order: Ascending -> toggle to Descending with DirectionRight.
-        settings.useDescendingOrder()
+        app.settings.useDescendingOrder()
 
-        files.goBack()
-        files.awaitActions()
-        files.goBack()
-        files.awaitFile("Documents")
-        files.enterDocumentsFromFilesRoot()
-        files.awaitFile("note.md")
-        files.awaitFile("report.txt")
+        app.back()
+        app.actions.awaitOpen()
+        app.back()
+        home.awaitEntry("Documents")
+        home.openFolderAt(position = 2, expectedEntry = "note.md")
+        home.awaitEntry("report.txt")
 
-        val descNoteTop = files.fileTop("note.md")
-        val descReportTop = files.fileTop("report.txt")
+        val descNoteTop = home.entryTop("note.md")
+        val descReportTop = home.entryTop("report.txt")
         assertTrue("Expected report.txt above note.md in descending order", descReportTop < descNoteTop)
     }
 
     @Test
     fun hintBarStyleOffHidesHintBarAcrossScreensAndRestoresWhenCycled() {
-        files.awaitFile("one.txt")
-        files.showFilesTab()
-        settings.openFromFilesRoot()
+        home.awaitEntry("one.txt")
+        home.switchToFilesTab()
+        home.awaitEntry("Documents")
+        app.settings.openFromFilesRoot()
 
         // Row 3 is Hint bar: Full -> Compact -> Off.
-        settings.cycleHintBarForward()
-        settings.awaitHintBarCompact()
-        settings.turnHintBarOff()
-        settings.assertHintBarAbsent()
+        app.settings.cycleHintBarForward()
+        app.settings.awaitHintBarCompact()
+        app.settings.turnHintBarOff()
+        app.assertHintBarAbsent()
 
         // Return to Home: hint bar stays hidden.
-        files.goBack()
-        files.awaitActions()
-        files.goBack()
-        files.awaitFile("Documents")
-        settings.assertHintBarAbsent()
+        app.back()
+        app.actions.awaitOpen()
+        app.back()
+        home.awaitEntry("Documents")
+        app.assertHintBarAbsent()
 
         // Re-open Settings and cycle Off -> Full: hint bar returns.
-        settings.openFromFilesRoot()
-        settings.cycleHintBarForward()
-        settings.awaitHintBarFull()
-        settings.awaitHintBar()
+        app.settings.openFromFilesRoot()
+        app.settings.cycleHintBarForward()
+        app.settings.awaitHintBarFull()
+        app.awaitHintBar()
     }
 
     @Test
     fun storageInfoFromSettingsShowsRootUsageAndBackReturnsToSettings() {
-        files.awaitFile("one.txt")
-        files.showFilesTab()
-        settings.openFromFilesRoot()
+        home.awaitEntry("one.txt")
+        home.switchToFilesTab()
+        home.awaitEntry("Documents")
+        app.settings.openFromFilesRoot()
 
         // Row 5 is Storage info (0=Sort, 1=Order, 2=Hidden, 3=Hint bar, 4=Access, 5=Storage).
-        settings.openStorageInfo()
-        settings.awaitStorageInfo()
+        app.settings.openStorageInfo()
+        app.settings.awaitStorageInfo("Test storage")
 
-        files.goBack()
-        settings.awaitSettings()
+        app.back()
+        app.settings.awaitOpen()
     }
 }

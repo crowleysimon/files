@@ -1,7 +1,5 @@
 package com.crowleysimon.files.integration
 
-import com.crowleysimon.files.testing.robots.storage.DestinationRobot
-import com.crowleysimon.files.testing.robots.storage.FilesStorageRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,38 +8,35 @@ import org.junit.Test
 
 @HiltAndroidTest
 class MainActivityCopyMoveFlowTest : IntegrationTestBase() {
-    private val files = FilesStorageRobot(app)
-    private val destination = DestinationRobot(app)
-
     @Test
     fun copyFileToAnotherFolderPreservesSourceAndWritesCopy() {
-        files.awaitFile("one.txt")
-        files.openDocumentsFromRecent()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
         // Focus note.md (item 2 in Documents: 1=sub, 2=note.md, 3=report.txt) and open Actions -> Copy (5).
-        files.focusFile(2, "note.md")
-        files.openActionsWithStar()
-        files.chooseActionsItem(5)
+        home.focusAt(2, "note.md")
+        app.actions.openWithStar()
+        app.actions.choose(5)
 
         // DestinationScreen starts in Documents. Go up to root, then enter Download.
-        destination.awaitDestination("Copy to", "sub")
-        destination.goUp()
-        destination.awaitFolder("Download")
+        app.destination.awaitDestination("Copy to", "sub")
+        app.destination.goUp()
+        app.destination.awaitFolder("Download")
 
-        destination.focusDestinations()
+        app.destination.focus()
         // Rows in root: 0=Copy here, 1=New folder, 2=Documents, 3=Download.
-        destination.moveDown(3)
-        destination.openFocusedRow()
-        destination.awaitEmptyFolder()
+        app.destination.moveDown(3)
+        app.destination.openFocusedRow()
+        app.destination.awaitEmptyFolder()
 
         // Confirm Copy here with hardware Call key.
-        destination.focusDestinations()
-        destination.confirmCopyHereWithCall()
+        app.destination.focus()
+        app.destination.confirmCopyHereWithCall()
 
-        destination.awaitChanged(1)
-        destination.completeOperation()
+        app.destination.awaitChanged(1)
+        app.destination.completeOperation()
 
-        files.awaitFile("note.md")
+        home.awaitEntry("note.md")
         assertTrue(fixture.note.isFile)
         val copied = fixture.file("Download/note.md")
         assertTrue(copied.isFile)
@@ -50,36 +45,36 @@ class MainActivityCopyMoveFlowTest : IntegrationTestBase() {
 
     @Test
     fun moveFileIntoNewFolderCreatedFromDestination() {
-        files.awaitFile("one.txt")
-        files.openDocumentsFromRecent()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
         // Focus report.txt (item 3 in Documents) and open Actions -> Move (6).
-        files.focusFile(3, "report.txt")
-        files.openActionsWithStar()
-        files.chooseActionsItem(6)
+        home.focusAt(3, "report.txt")
+        app.actions.openWithStar()
+        app.actions.choose(6)
 
-        destination.awaitDestination("Move to", "sub")
+        app.destination.awaitDestination("Move to", "sub")
 
         // Create a new folder directly from DestinationScreen via * key.
-        destination.requestNewFolder()
-        destination.createNamedFolder("MovedHere")
+        app.destination.requestNewFolder()
+        app.destination.createNamedFolder("MovedHere")
 
         // Returns to DestinationScreen with MovedHere listed (sorted before sub).
-        destination.awaitDestination("Move to", "MovedHere")
-        destination.focusDestinations()
+        app.destination.awaitDestination("Move to", "MovedHere")
+        app.destination.focus()
         // Rows: 0=Move here, 1=New folder, 2=MovedHere, 3=sub.
-        destination.moveDown(2)
-        destination.openFocusedRow()
-        destination.awaitEmptyFolder()
+        app.destination.moveDown(2)
+        app.destination.openFocusedRow()
+        app.destination.awaitEmptyFolder()
 
         // Row 0 is Move here; confirm via DirectionCenter.
-        destination.focusDestinations()
-        destination.openFocusedRow()
+        app.destination.focus()
+        app.destination.openFocusedRow()
 
-        destination.awaitChanged(1)
-        destination.completeOperation()
+        app.destination.awaitChanged(1)
+        app.destination.completeOperation()
 
-        files.awaitFile("MovedHere")
+        home.awaitEntry("MovedHere")
         assertFalse(fixture.report.exists())
         val moved = fixture.file("Documents/MovedHere/report.txt")
         assertTrue(moved.isFile)
@@ -88,38 +83,38 @@ class MainActivityCopyMoveFlowTest : IntegrationTestBase() {
 
     @Test
     fun copyFolderIntoItselfIsRefusedAndBlocksCall() {
-        files.awaitFile("one.txt")
-        files.openDocumentsFromRecent()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
         // Focus sub (item 1 in Documents, a directory) and open Actions -> Copy (4 for directories).
-        files.focusFiles()
-        files.assertFileSelected("sub")
-        files.openActionsWithStar()
-        files.chooseActionsItem(4)
+        home.focus()
+        home.assertEntrySelected("sub")
+        app.actions.openWithStar()
+        app.actions.choose(4)
 
-        destination.awaitDestination("Copy to", "sub")
+        app.destination.awaitDestination("Copy to", "sub")
 
         // Enter sub: copying sub into sub is refused.
-        destination.focusDestinations()
+        app.destination.focus()
         // Rows: 0=Copy here, 1=New folder, 2=sub.
-        destination.moveDown(2)
-        destination.openFocusedRow()
+        app.destination.moveDown(2)
+        app.destination.openFocusedRow()
 
-        files.awaitLabel("A folder cannot be copied into itself")
-        destination.assertCompletionUnavailable()
+        app.destination.awaitRefusal()
+        app.destination.assertCompletionUnavailable()
 
         // Pressing Call while refused must not start an operation.
-        destination.attemptRefusedCall()
-        destination.assertRefusalDisplayed()
+        app.destination.attemptRefusedCall()
+        app.destination.assertRefusalDisplayed()
 
         // Back goes up to Documents where Copy here is allowed again, then up to root, then exits.
-        destination.goUp()
-        destination.awaitCallHint()
-        destination.goUp()
-        destination.awaitFolder("Download")
-        destination.goUp()
-        files.awaitActions()
-        files.goBack()
-        files.awaitFile("note.md")
+        app.destination.goUp()
+        app.destination.awaitCallHint()
+        app.destination.goUp()
+        app.destination.awaitFolder("Download")
+        app.destination.goUp()
+        app.actions.awaitOpen()
+        app.back()
+        home.awaitEntry("note.md")
     }
 }

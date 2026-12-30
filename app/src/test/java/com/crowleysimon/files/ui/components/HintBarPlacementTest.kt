@@ -1,7 +1,19 @@
 package com.crowleysimon.files.ui.components
 
-import com.crowleysimon.files.testing.robots.ScreenTestHarness
-import com.crowleysimon.files.testing.robots.screens.HintBarPlacementRobot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import com.crowleysimon.files.ui.screens.actions.ActionsScreen
+import com.crowleysimon.files.ui.screens.destination.DestinationScreen
+import com.crowleysimon.files.ui.screens.details.DetailsScreen
+import com.crowleysimon.files.ui.screens.details.DetailsState
+import com.crowleysimon.files.ui.screens.operation.OperationScreen
+import com.crowleysimon.files.ui.screens.operation.OperationState
+import com.crowleysimon.files.ui.screens.permission.PermissionScreen
+import com.crowleysimon.files.ui.screens.storage.StorageScreen
+import com.crowleysimon.files.ui.theme.FilesTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -12,49 +24,88 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class HintBarPlacementTest {
     @get:Rule
-    val screen = ScreenTestHarness()
-
-    private val hintBar = HintBarPlacementRobot(screen)
+    val composeRule = createComposeRule()
 
     @Test
     fun destinationEmptyKeepsTheHintBarAtTheBottom() {
-        hintBar.showEmptyDestination()
-        hintBar.assertPinnedToBottom()
+        composeRule.setContent {
+            FilesTheme {
+                DestinationScreen(
+                    currentPath = "/storage/emulated/0",
+                    folders = emptyList(),
+                    refused = false,
+                    error = null,
+                    move = false,
+                    onOpenFolder = {},
+                    onChooseHere = {},
+                    onNewFolder = {},
+                    onGoUp = { false },
+                    onExit = {},
+                )
+            }
+        }
+        assertPinned()
     }
 
     @Test
     fun permissionScreenKeepsTheHintBarAtTheBottom() {
-        hintBar.showPermissionScreen()
-        hintBar.assertPinnedToBottom()
+        composeRule.setContent {
+            FilesTheme { PermissionScreen(hasAccess = false, onOpenSettings = {}) }
+        }
+        assertPinned()
     }
 
     @Test
     fun operationRunningKeepsTheHintBarAtTheBottom() {
-        hintBar.showRunningOperation()
-        hintBar.assertPinnedToBottom()
+        composeRule.setContent {
+            FilesTheme {
+                OperationScreen(
+                    state = OperationState.Running(current = "a.txt", done = 0, total = 1),
+                    move = false,
+                    deleting = false,
+                    onCancel = {},
+                    onDone = {},
+                )
+            }
+        }
+        assertPinned()
     }
 
     @Test
     fun readOnlyAndSelfEvidentScreensHideTheHintBar() {
-        hintBar.showLoadingDetails()
-        hintBar.assertBarAbsent()
+        composeRule.setContent {
+            FilesTheme { DetailsScreen(state = DetailsState.Loading) }
+        }
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
     }
 
     @Test
     fun detailsNotFoundHidesTheHintBar() {
-        hintBar.showDetailsNotFound()
-        hintBar.assertBarAbsent()
+        composeRule.setContent {
+            FilesTheme { DetailsScreen(state = DetailsState.NotFound) }
+        }
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
     }
 
     @Test
     fun storageLoadingHidesTheHintBar() {
-        hintBar.showLoadingStorage()
-        hintBar.assertBarAbsent()
+        composeRule.setContent {
+            FilesTheme { StorageScreen(usage = emptyList(), loading = true) }
+        }
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
     }
 
     @Test
     fun actionsEmptyHidesTheHintBar() {
-        hintBar.showEmptyActions()
-        hintBar.assertBarAbsent()
+        composeRule.setContent {
+            FilesTheme { ActionsScreen(items = emptyList(), onAction = {}) }
+        }
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+    }
+
+    private fun assertPinned() {
+        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val bar = composeRule.onNodeWithTag("hint-bar").getUnclippedBoundsInRoot()
+        assertEquals(root.bottom.value, bar.bottom.value, 1f)
     }
 }

@@ -1,8 +1,13 @@
 package com.crowleysimon.files.ui.components
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.files.testing.robots.ScreenTestHarness
-import com.crowleysimon.files.testing.robots.screens.HintBarRobot
+import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.files.ui.theme.FilesTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -14,38 +19,44 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class HintBarTest {
     @get:Rule
-    val screen = ScreenTestHarness()
-
-    private val hintBar = HintBarRobot(screen)
+    val composeRule = createComposeRule()
 
     @Test
     fun hintsRenderAndTapsRunTheirAction() {
         var tapped = 0
-        hintBar.show(
-            hints = listOf(
-                Hint("OK", "Open", onClick = { tapped++ }),
-                Hint("#", "Search"),
-            ),
-        )
-        hintBar.assertHintTextDisplayed("Open")
-        hintBar.assertHintTextDisplayed("Search")
-        hintBar.clickHintText("Open")
+        composeRule.setContent {
+            FilesTheme {
+                HintBar(
+                    hints = listOf(
+                        Hint("OK", "Open", onClick = { tapped++ }),
+                        Hint("#", "Search"),
+                    ),
+                )
+            }
+        }
+        composeRule.onNodeWithText("Open").assertIsDisplayed()
+        composeRule.onNodeWithText("Search").assertIsDisplayed()
+        composeRule.onNodeWithText("Open").performClick()
         assertEquals(1, tapped)
     }
 
     @Test
     fun hintsExposeStableTagsForTouchAndHardwareParityTests() {
         var tapped = 0
-        hintBar.show(
-            hints = listOf(
-                Hint("OK", "Open", onClick = { tapped++ }),
-                Hint("#", "Search"),
-            ),
-        )
+        composeRule.setContent {
+            FilesTheme {
+                HintBar(
+                    hints = listOf(
+                        Hint("OK", "Open", onClick = { tapped++ }),
+                        Hint("#", "Search"),
+                    ),
+                )
+            }
+        }
 
-        hintBar.assertBarDisplayed()
-        hintBar.clickHint("OK")
-        hintBar.assertHintDisplayed("#")
+        composeRule.onNodeWithTag("hint-bar").assertIsDisplayed()
+        composeRule.onNodeWithTag("hint-OK").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("hint-#").assertIsDisplayed()
         assertEquals(1, tapped)
     }
 }

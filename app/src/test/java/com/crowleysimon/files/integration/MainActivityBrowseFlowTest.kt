@@ -1,12 +1,8 @@
 package com.crowleysimon.files.integration
 
 import android.content.Intent
-import androidx.compose.ui.input.key.Key
+import android.view.KeyEvent
 import com.crowleysimon.files.data.RecentOpenEntity
-import com.crowleysimon.files.testing.robots.flows.FilesActionsFlowRobot
-import com.crowleysimon.files.testing.robots.flows.FilesBrowseFlowRobot
-import com.crowleysimon.files.testing.robots.flows.FilesEditNameFlowRobot
-import com.crowleysimon.files.testing.robots.flows.FilesSearchFlowRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -19,32 +15,26 @@ import org.robolectric.shadows.ShadowToast
 
 @HiltAndroidTest
 class MainActivityBrowseFlowTest : IntegrationTestBase() {
-    private val browse = FilesBrowseFlowRobot(app, home)
-    private val search = FilesSearchFlowRobot(app, home)
-    private val actions = FilesActionsFlowRobot(app)
-    private val editName = FilesEditNameFlowRobot(app)
-
     @Test
     fun recentsLoadAndTabsSwitchWithArrowKeys() {
-        home.awaitFile("one.txt")
+        home.awaitEntry("one.txt")
 
-        home.focusFiles()
-        home.pressGridKey(Key.DirectionRight)
-        home.awaitFile("Documents")
-        home.assertFileDisplayed("Test storage")
+        home.switchToFilesTab()
+        home.awaitEntry("Documents")
+        home.assertEntryDisplayed("Test storage")
 
-        home.pressGridKey(Key.DirectionLeft)
-        home.awaitFile("one.txt")
+        home.switchToRecentTab()
+        home.awaitEntry("one.txt")
     }
 
     @Test
     fun enteringAFolderAndOpeningAFileUsesTheRealProviderAndRoom() {
         registerViewHandler()
-        home.awaitFile("one.txt")
-        browse.openDocuments()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
-        browse.openNote()
-        browse.awaitActivityStarted()
+        home.clickEntry("note.md")
+        app.awaitActivityStarted()
 
         val chooser = nextStartedIntent()
         assertNotNull(chooser)
@@ -57,16 +47,16 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
             inner.data?.authority,
         )
 
-        browse.awaitRecentOpen(recentOpens, fixture.note.absolutePath)
+        home.awaitRecentOpen(recentOpens, fixture.note.absolutePath)
     }
 
     @Test
     fun openingAFileWithNoHandlerShowsToastInsteadOfChooser() {
-        home.awaitFile("one.txt")
-        browse.openDocuments()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
-        browse.openNote()
-        browse.awaitFileOpenResult()
+        home.clickEntry("note.md")
+        app.awaitFileOpenResult()
 
         assertNull(nextStartedIntent())
         assertEquals("No app can open this file", ShadowToast.getTextOfLatestToast())
@@ -74,175 +64,173 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
 
     @Test
     fun backWalksFromFolderToRootToRecent() {
-        home.awaitFile("one.txt")
-        browse.openDocuments()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
-        back()
-        home.awaitFile("archive.zip")
-        back()
-        home.awaitFile("Documents")
-        back()
-        home.awaitFile("one.txt")
+        app.back()
+        home.awaitEntry("archive.zip")
+        app.back()
+        home.awaitEntry("Documents")
+        app.back()
+        home.awaitEntry("one.txt")
     }
 
     @Test
     fun searchFromThePoundKeyOpensAResultThroughTheRealActivityPath() {
         registerViewHandler()
-        home.awaitFile("one.txt")
-        search.openWithPoundKeyAfterFocusingHome()
+        home.awaitEntry("one.txt")
+        app.search.openWithPound()
 
-        search.enterQuery("note")
-        search.moveDownToResults()
-        home.awaitFile("note.md")
-        search.focusResults()
-        search.openFocusedResult()
+        app.search.enterQuery("note")
+        app.search.moveDownToResults()
+        home.awaitEntry("note.md")
+        app.search.focusResults()
+        app.search.openFocusedResult()
 
-        browse.awaitActivityStarted()
+        app.awaitActivityStarted()
         assertEquals(Intent.ACTION_CHOOSER, nextStartedIntent()?.action)
 
-        back()
-        home.awaitFile("one.txt")
+        app.back()
+        home.awaitEntry("one.txt")
     }
 
     @Test
     fun callStarAndPoundWhileTheSearchFieldIsFocusedAreConsumedBeforeTheImeAndStayInert() {
-        home.awaitFile("one.txt")
-        search.openWithPoundKeyAfterFocusingHome()
-        search.enterQuery("note")
-        search.waitForIdle()
+        home.awaitEntry("one.txt")
+        app.search.openWithPound()
+        app.search.enterQuery("note")
+        app.waitForIdle()
 
-        search.assertSystemShortcutsAreConsumedAndLeaveQueryAlone()
+        app.search.assertSystemShortcutsConsumed(expectedQuery = "note")
     }
 
     @Test
     fun starWhileTheRenameFieldIsFocusedIsConsumedBeforeTheImeAndLeavesTheNameAlone() {
-        home.awaitFile("one.txt")
-        browse.openDocuments()
-        browse.selectNoteForAction()
-        actions.openWithStar()
-        actions.focusList()
-        actions.chooseRename()
-        editName.awaitField()
-        editName.assertFocused()
-        editName.assertName("note.md")
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
+        home.focusAt(2, "note.md")
+        app.actions.openWithStarAwaitingTitle()
+        app.actions.choose(3)
+        app.editName.awaitField()
+        app.editName.assertFocused()
+        app.editName.assertName("note.md")
 
-        editName.assertSystemShortcutsAreConsumedAndLeaveNameAlone()
+        app.editName.assertSystemShortcutsConsumed(expectedName = "note.md")
     }
 
     @Test
     fun keypadDigitsOnSearchAndRenameFieldsAreConsumedBeforeTheImeAndStayDigits() {
-        home.awaitFile("one.txt")
-        search.openWithPoundKeyAfterFocusingHome()
-        search.enterQuery("note")
-        search.waitForIdle()
+        home.awaitEntry("one.txt")
+        app.search.openWithPound()
+        app.search.enterQuery("note")
+        app.waitForIdle()
 
-        search.assertKeypadDigitsAreConsumedAndStayDigits()
+        app.search.assertKeypadDigitsConsumed(
+            digits = listOf(KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_3),
+            expectedQuery = "note83",
+        )
 
-        search.moveDownToResults()
-        back()
-        home.awaitFile("one.txt")
+        app.search.moveDownToResults()
+        app.back()
+        home.awaitEntry("one.txt")
 
-        browse.openDocuments()
-        browse.selectNoteForAction()
-        actions.openWithStar()
-        actions.focusList()
-        actions.chooseRename()
-        editName.awaitField()
-        editName.assertFocused()
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
+        home.focusAt(2, "note.md")
+        app.actions.openWithStarAwaitingTitle()
+        app.actions.choose(3)
+        app.editName.awaitField()
+        app.editName.assertFocused()
 
-        editName.assertKeypadDigitsAreConsumedAndStayDigits()
+        app.editName.assertKeypadDigitsConsumed(
+            digits = listOf(KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_3),
+            expectedName = "83",
+        )
     }
 
     @Test
     fun searchQueryIsDiscardedAfterLeavingTheScreen() {
-        home.awaitFile("one.txt")
-        home.focusFiles()
-        search.openFromHint()
+        home.awaitEntry("one.txt")
+        home.focus()
+        app.search.openFromHint()
 
-        search.enterQuery("note")
-        search.moveDownToResults()
-        home.awaitFile("note.md")
-        back()
-        home.awaitFile("one.txt")
+        app.search.enterQuery("note")
+        app.search.moveDownToResults()
+        home.awaitEntry("note.md")
+        app.back()
+        home.awaitEntry("one.txt")
 
-        search.openFromHint()
-        search.assertQuery("")
+        app.search.openFromHint()
+        app.search.assertQuery("")
     }
 
     @Test
     fun starOpensActionsAndTheNumberedDetailsRoute() {
-        home.awaitFile("one.txt")
-        home.focusFiles()
-        actions.openWithStar()
+        home.awaitEntry("one.txt")
+        home.focus()
+        app.actions.openWithStarAwaitingTitle()
 
-        actions.focusList()
-        actions.waitForIdle()
-        actions.chooseDetails()
-        waitForText("Details")
-        home.assertFileDisplayed("one.txt")
+        app.actions.choose(8)
+        app.actions.awaitDetails()
+        home.assertEntryDisplayed("one.txt")
 
-        back()
-        waitForText("Actions")
-        back()
-        home.awaitFile("one.txt")
+        app.back()
+        app.actions.awaitTitle()
+        app.back()
+        home.awaitEntry("one.txt")
     }
 
     @Test
     fun newFolderAndRenameWriteRealFiles() {
-        home.awaitFile("one.txt")
-        browse.openDocuments()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
-        home.focusFiles()
-        actions.openWithStar()
-        actions.focusList()
-        actions.chooseNewFolder()
-        waitForText("New folder")
-        editName.typeName("Archive")
-        editName.submit()
-        home.awaitFile("note.md")
+        home.focus()
+        app.actions.openWithStarAwaitingTitle()
+        app.actions.choose(7)
+        app.editName.awaitNewFolderDialog()
+        app.editName.typeName("Archive")
+        app.editName.submit()
+        home.awaitEntry("note.md")
         assertTrue(fixture.file("Documents/sub/Archive").isDirectory)
 
-        browse.selectNoteForAction()
-        actions.openWithStar()
-        actions.focusList()
-        actions.chooseRename()
-        editName.awaitField()
-        editName.replaceName("renamed.md")
-        editName.submit()
-        home.awaitFile("renamed.md")
+        home.focusAt(2, "note.md")
+        app.actions.openWithStarAwaitingTitle()
+        app.actions.choose(3)
+        app.editName.awaitField()
+        app.editName.replaceName("renamed.md")
+        app.editName.submit()
+        home.awaitEntry("renamed.md")
         assertFalse(fixture.note.exists())
         assertTrue(fixture.file("Documents/renamed.md").isFile)
     }
 
     @Test
     fun deleteCancelKeepsAndConfirmDeletesTheFileAndItsOpenHistory() {
-        home.awaitFile("one.txt")
-        browse.openDocuments()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
         runBlocking { recentOpens.upsert(RecentOpenEntity(fixture.note.absolutePath, 123L)) }
 
-        browse.selectNoteForAction()
-        actions.openWithStar()
-        actions.focusList()
-        actions.chooseDelete()
-        waitForText("Delete")
+        home.focusAt(2, "note.md")
+        app.actions.openWithStarAwaitingTitle()
+        app.actions.choose(7)
+        app.actions.awaitDeleteDialog()
 
-        back()
-        waitForText("Actions")
+        app.back()
+        app.actions.awaitTitle()
         assertTrue(fixture.note.isFile)
 
-        back()
-        home.awaitFile("note.md")
-        browse.selectNoteForAction()
-        actions.openWithStar()
-        actions.focusList()
-        actions.chooseDelete()
-        waitForText("Delete")
-        actions.confirmAction()
+        app.back()
+        home.awaitEntry("note.md")
+        home.focusAt(2, "note.md")
+        app.actions.openWithStarAwaitingTitle()
+        app.actions.choose(7)
+        app.actions.awaitDeleteDialog()
+        app.actions.confirmBatchAction()
 
-        waitForText("Changed 1 item")
-        home.clickHint("OK")
-        home.awaitFile("report.txt")
+        app.destination.awaitChanged(1)
+        home.clickOkHint()
+        home.awaitEntry("report.txt")
         assertFalse(fixture.note.exists())
-        browse.awaitRecentOpenRemoved(recentOpens, fixture.note.absolutePath)
+        home.awaitRecentOpenRemoved(recentOpens, fixture.note.absolutePath)
     }
 }

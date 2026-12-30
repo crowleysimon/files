@@ -1,45 +1,44 @@
 package com.crowleysimon.files.integration
 
-import com.crowleysimon.files.testing.robots.storage.FilesStorageRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Test
 
 @HiltAndroidTest
 class MainActivityStateFlowTest : IntegrationTestBase() {
-    private val files = FilesStorageRobot(app)
-
     @Test
     fun focusedRecentRowSurvivesATabRoundTrip() {
-        files.awaitFile("one.txt")
-        files.assertFileSelected("one.txt")
+        home.awaitEntry("one.txt")
+        home.assertEntrySelected("one.txt")
 
-        files.showFilesTab()
-        files.showRecentTab()
+        home.switchToFilesTab()
+        home.awaitEntry("Documents")
+        home.switchToRecentTab()
+        home.awaitEntry("one.txt")
 
-        files.assertFileSelected("one.txt")
+        home.assertEntrySelected("one.txt")
     }
 
     @Test
     fun focusedRecentRowSurvivesAPushedScreen() {
-        files.awaitFile("one.txt")
-        files.assertFileSelected("one.txt")
-        files.focusFiles()
-        files.openActionsWithStarTitle()
+        home.awaitEntry("one.txt")
+        home.assertEntrySelected("one.txt")
+        home.focus()
+        app.actions.openWithStarAwaitingTitle()
 
-        files.goBack()
-        files.awaitFile("one.txt")
-        files.assertFileSelected("one.txt")
+        app.back()
+        home.awaitEntry("one.txt")
+        home.assertEntrySelected("one.txt")
     }
 
     @Test
     fun activityRecreationKeepsTheFolderAndItsFocus() {
-        files.awaitFile("one.txt")
-        files.openDocumentsFromRecent()
-        files.selectFileAt(2, "note.md")
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
+        home.selectAt(2, "note.md")
 
-        files.recreateActivity()
+        app.recreateActivity()
 
-        files.awaitFile("note.md")
-        files.assertFileSelected("note.md")
+        home.awaitEntry("note.md")
+        home.assertEntrySelected("note.md")
     }
 }

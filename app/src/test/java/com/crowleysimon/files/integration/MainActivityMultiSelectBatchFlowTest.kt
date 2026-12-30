@@ -1,7 +1,5 @@
 package com.crowleysimon.files.integration
 
-import com.crowleysimon.files.testing.robots.storage.DestinationRobot
-import com.crowleysimon.files.testing.robots.storage.FilesStorageRobot
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,38 +7,35 @@ import org.junit.Test
 
 @HiltAndroidTest
 class MainActivityMultiSelectBatchFlowTest : IntegrationTestBase() {
-    private val files = FilesStorageRobot(app)
-    private val destination = DestinationRobot(app)
-
     @Test
     fun selectMultipleFilesAndBatchDeleteRemovesAllSelectedAndClearsMode() {
-        files.awaitFile("one.txt")
-        files.openDocumentsFromRecent()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
         // Focus note.md (item 2) -> * -> Select (4 for a file).
-        files.focusFile(2, "note.md")
-        files.openActionsWithStar()
-        files.chooseActionsItem(4)
-        files.awaitSelectionCount(1)
+        home.focusAt(2, "note.md")
+        app.actions.openWithStar()
+        app.actions.choose(4)
+        home.awaitSelectionCount(1)
 
         // Move down to report.txt and toggle it with Center.
-        files.focusFiles()
-        files.moveHomeFocusDown()
-        files.toggleFocusedSelection()
-        files.awaitSelectionCount(2)
+        home.focus()
+        home.moveFocusDown()
+        home.toggleFocusedSelection()
+        home.awaitSelectionCount(2)
 
         // Hardware Call in selection mode opens selection Actions; Delete is item 3.
-        files.openSelectionActionsWithCall()
-        files.chooseActionsItem(3)
+        app.actions.openForSelectionWithCall()
+        app.actions.choose(3)
 
-        files.awaitBatchDeleteConfirmation(2)
-        files.confirmBatchAction()
+        app.actions.awaitBatchDeleteConfirmation(2)
+        app.actions.confirmBatchAction()
 
-        destination.awaitChanged(2)
-        destination.completeOperation()
+        app.destination.awaitChanged(2)
+        app.destination.completeOperation()
 
-        files.awaitFile("sub")
-        files.awaitSelectionCountGone(2)
+        home.awaitEntry("sub")
+        home.awaitSelectionCountGone(2)
         assertFalse(fixture.note.exists())
         assertFalse(fixture.report.exists())
         assertTrue(fixture.sub.isDirectory)
@@ -48,38 +43,38 @@ class MainActivityMultiSelectBatchFlowTest : IntegrationTestBase() {
 
     @Test
     fun selectAllAndBatchCopyCopiesAllVisibleItemsToDestination() {
-        files.awaitFile("one.txt")
-        files.openDocumentsFromRecent()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
         // Enter selection mode on note.md.
-        files.focusFile(2, "note.md")
-        files.openActionsWithStar()
-        files.chooseActionsItem(4)
-        files.awaitSelectionCount(1)
+        home.focusAt(2, "note.md")
+        app.actions.openWithStar()
+        app.actions.choose(4)
+        home.awaitSelectionCount(1)
 
         // Open selection Actions (1 selected -> 1=Copy, 2=Move, 3=Delete, 4=Details, 5=Select all).
-        files.openActionsWithStar()
-        files.chooseActionsItem(5)
-        files.awaitSelectionCount(3)
+        app.actions.openWithStar()
+        app.actions.choose(5)
+        home.awaitSelectionCount(3)
 
         // Open selection Actions via Call -> Copy (1).
-        files.openSelectionActionsWithCall()
-        files.chooseActionsItem(1)
+        app.actions.openForSelectionWithCall()
+        app.actions.choose(1)
 
         // Navigate up to root and into Download.
-        destination.awaitDestination("Copy to", "sub")
-        destination.goUp()
-        destination.awaitFolder("Download")
-        destination.focusDestinations()
-        destination.moveDown(3)
-        destination.openFocusedRow()
-        destination.awaitEmptyFolder()
+        app.destination.awaitDestination("Copy to", "sub")
+        app.destination.goUp()
+        app.destination.awaitFolder("Download")
+        app.destination.focus()
+        app.destination.moveDown(3)
+        app.destination.openFocusedRow()
+        app.destination.awaitEmptyFolder()
 
-        destination.focusDestinations()
-        destination.openFocusedRow()
+        app.destination.focus()
+        app.destination.openFocusedRow()
 
         try {
-            destination.awaitChanged(3)
+            app.destination.awaitChanged(3)
         } catch (failure: Throwable) {
             // Robolectric may suppress Compose logging and stderr; retain the saved journal.
             var journal = ""
@@ -93,10 +88,10 @@ class MainActivityMultiSelectBatchFlowTest : IntegrationTestBase() {
             }
             throw AssertionError("Saved journal:\n$journal", failure)
         }
-        destination.completeOperation()
+        app.destination.completeOperation()
 
-        files.awaitFile("note.md")
-        files.awaitSelectionCountGone(3)
+        home.awaitEntry("note.md")
+        home.awaitSelectionCountGone(3)
         assertTrue(fixture.file("Download/note.md").isFile)
         assertTrue(fixture.file("Download/report.txt").isFile)
         assertTrue(fixture.file("Download/sub").isDirectory)
@@ -107,33 +102,33 @@ class MainActivityMultiSelectBatchFlowTest : IntegrationTestBase() {
 
     @Test
     fun backClearsSelectionBeforeNavigatingUpAndClearSelectionActionWorks() {
-        files.awaitFile("one.txt")
-        files.openDocumentsFromRecent()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
         // Enter selection mode on note.md.
-        files.focusFile(2, "note.md")
-        files.openActionsWithStar()
-        files.chooseActionsItem(4)
-        files.awaitSelectionCount(1)
+        home.focusAt(2, "note.md")
+        app.actions.openWithStar()
+        app.actions.choose(4)
+        home.awaitSelectionCount(1)
 
         // First Back exits selection mode without leaving Documents.
-        files.goBack()
-        files.awaitSelectionCountGone(1)
-        files.awaitFile("note.md")
+        app.back()
+        home.awaitSelectionCountGone(1)
+        home.awaitEntry("note.md")
 
         // Re-enter selection mode and clear via selection Actions -> Clear selection (6 for 1 item).
-        files.focusFile(2, "note.md")
-        files.openActionsWithStar()
-        files.chooseActionsItem(4)
-        files.awaitSelectionCount(1)
+        home.focusAt(2, "note.md")
+        app.actions.openWithStar()
+        app.actions.choose(4)
+        home.awaitSelectionCount(1)
 
-        files.openActionsWithStar()
-        files.chooseActionsItem(6)
-        files.awaitSelectionCountGone(1)
-        files.awaitFile("note.md")
+        app.actions.openWithStar()
+        app.actions.choose(6)
+        home.awaitSelectionCountGone(1)
+        home.awaitEntry("note.md")
 
         // Now Back navigates up to root.
-        files.goBack()
-        files.awaitFile("archive.zip")
+        app.back()
+        home.awaitEntry("archive.zip")
     }
 }

@@ -1,7 +1,12 @@
 package com.crowleysimon.files.integration
 
 import androidx.compose.ui.input.key.Key
-import com.crowleysimon.files.testing.robots.flows.FilesHardwareFlowRobot
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -10,33 +15,31 @@ import org.robolectric.Shadows.shadowOf
 
 @HiltAndroidTest
 class MainActivityKeyRepeatFlowTest : IntegrationTestBase() {
-    private val hardware = FilesHardwareFlowRobot(app)
-
     @Test
     fun repeatedDirectionPressesMoveMoreThanOneRow() {
-        home.awaitFile("one.txt")
-        home.focusFiles()
+        waitForText("one.txt")
+        focusHome()
 
-        home.pressGridKey(Key.DirectionDown)
-        home.pressGridKey(Key.DirectionDown)
+        pressHome(Key.DirectionDown)
+        pressHome(Key.DirectionDown)
 
-        home.assertFileSelected("photo.jpg")
+        composeRule.onNodeWithText("photo.jpg").assertIsSelected()
     }
 
     @Test
     fun heldCallOpensAtMostOneChooser() {
         registerViewHandler()
-        home.awaitFile("one.txt")
-        home.focusFiles()
+        waitForText("one.txt")
+        focusHome()
 
-        hardware.pressCall(repeat = 0)
-        hardware.awaitActivityStarted()
+        dispatchHardware(android.view.KeyEvent.KEYCODE_CALL, repeat = 0)
+        composeRule.waitUntil(5_000) { shadowOf(composeRule.activity).peekNextStartedActivity() != null }
         assertEquals(
             android.content.Intent.ACTION_CHOOSER,
-            shadowOf(activity).nextStartedActivity?.action,
+            shadowOf(composeRule.activity).nextStartedActivity?.action,
         )
 
-        hardware.pressCall(repeat = 1)
-        assertNull(shadowOf(activity).peekNextStartedActivity())
+        dispatchHardware(android.view.KeyEvent.KEYCODE_CALL, repeat = 1)
+        assertNull(shadowOf(composeRule.activity).peekNextStartedActivity())
     }
 }

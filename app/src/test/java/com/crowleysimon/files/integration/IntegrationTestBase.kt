@@ -3,13 +3,18 @@ package com.crowleysimon.files.integration
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
-import android.view.KeyEvent
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import com.crowleysimon.files.MainActivity
 import com.crowleysimon.files.data.FilesDatabase
 import com.crowleysimon.files.data.RecentOpenDao
 import com.crowleysimon.files.testing.robots.FilesActivityRobot
-import com.crowleysimon.files.testing.robots.integration.FilesHomeRobot
+import com.crowleysimon.files.testing.robots.FilesHomeRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -22,7 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Real Hilt activity and storage; the robot owns only UI and platform mechanics. */
+/** Real Hilt activity and storage; [app] owns the MainActivity and screen robots. */
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w320dp-h480dp")
@@ -35,7 +40,9 @@ abstract class IntegrationTestBase {
     @get:Rule(order = 1)
     val app = FilesActivityRobot()
 
-    protected val home = FilesHomeRobot(app)
+    protected val composeRule get() = app.composeRule
+
+    protected val home: FilesHomeRobot get() = app.home
 
     protected val activity: MainActivity get() = app.activity
 
@@ -63,23 +70,26 @@ abstract class IntegrationTestBase {
         }
     }
 
-    protected fun waitForText(text: String) = app.awaitText(text)
+    // Minimal helpers retained for the reverted origin/main Insets and KeyRepeat flow tests.
+    protected fun waitForText(text: String) {
+        composeRule.waitUntilExactlyOneExists(hasText(text), timeoutMillis = 5_000)
+    }
 
-    protected fun waitForGoneText(text: String) = app.awaitTextGone(text)
+    protected fun waitForTag(tag: String) {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(tag), timeoutMillis = 5_000)
+    }
 
-    protected fun waitForTag(tag: String) = app.awaitTag(tag)
+    protected fun focusHome() {
+        composeRule.onNodeWithTag("home-list").requestFocus()
+        composeRule.waitForIdle()
+    }
 
-    protected fun focusHome() = home.focusFiles()
+    protected fun pressHome(key: Key) {
+        composeRule.onNodeWithTag("home-list").performKeyInput { pressKey(key) }
+    }
 
-    protected fun pressHome(key: Key) = home.pressGridKey(key)
-
-    protected fun dispatchHardware(keyCode: Int, repeat: Int = 0) = app.dispatchHardware(keyCode, repeat)
-
-    /** Preserve the actual pre-IME ViewRoot dispatch required by these flows. */
-    protected fun dispatchBeforeIme(keyCode: Int, action: Int = KeyEvent.ACTION_DOWN): Boolean =
-        app.dispatchBeforeIme(keyCode, action)
-
-    protected fun editableText(tag: String): String = app.editableText(tag)
+    protected fun dispatchHardware(keyCode: Int, repeat: Int = 0) =
+        app.dispatchHardware(keyCode, repeat)
 
     protected fun back() = app.back()
 
@@ -96,5 +106,4 @@ abstract class IntegrationTestBase {
     }
 
     protected fun nextStartedIntent() = shadowOf(activity).nextStartedActivity
-
 }
