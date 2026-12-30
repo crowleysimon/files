@@ -581,10 +581,11 @@ private fun TypeIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
     )
 }
 
-private fun fileIconForEntry(entry: FileEntry): androidx.compose.ui.graphics.vector.ImageVector =
+internal fun fileIconForEntry(entry: FileEntry): androidx.compose.ui.graphics.vector.ImageVector =
     when (MimeTypes.kind(entry)) {
         FileKind.FOLDER -> FamilyIcons.Folder
-        FileKind.IMAGE, FileKind.VIDEO -> FamilyIcons.FileImage
+        FileKind.IMAGE -> FamilyIcons.FileImage
+        FileKind.VIDEO -> FamilyIcons.FileVideo
         FileKind.AUDIO -> FamilyIcons.FileAudio
         FileKind.ARCHIVE -> FamilyIcons.Archive
         FileKind.TEXT, FileKind.PDF, FileKind.DOCUMENT -> FamilyIcons.FileText
