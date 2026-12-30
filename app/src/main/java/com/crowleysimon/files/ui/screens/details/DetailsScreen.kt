@@ -22,8 +22,9 @@ import com.crowleysimon.files.domain.Format
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import java.time.Clock
 
 data class DetailRow(val label: String, val value: String)
@@ -45,12 +46,13 @@ fun DetailsScreen(
                 )
                 DetailsState.NotFound -> EmptyState(
                     title = stringResource(R.string.details_not_found),
+                    icon = FamilyIcons.FileGeneric,
                     modifier = Modifier.fillMaxSize(),
                 )
                 is DetailsState.Ready -> DetailList(state.details, clock, Modifier.fillMaxSize())
             }
         }
-        HintBar(emptyList())
+        SoftkeyBar()
     }
 }
 

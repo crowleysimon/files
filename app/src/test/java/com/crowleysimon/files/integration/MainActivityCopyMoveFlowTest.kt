@@ -24,9 +24,9 @@ class MainActivityCopyMoveFlowTest : IntegrationTestBase() {
         waitForText("one.txt")
         openDocuments()
 
-        // Focus note.md (item 2 in Documents: 1=sub, 2=note.md, 3=report.txt) and open Actions -> Copy (5).
+        // Focus note.md (item 2 in Documents: sub, note.md, report.txt) and open Actions -> Copy (5).
         focusHome()
-        pressHome(Key.Two)
+        pressHome(Key.DirectionDown)
         composeRule.onNodeWithText("note.md").assertIsSelected()
         dispatchHardware(KeyEvent.KEYCODE_STAR)
         waitForTag("actions-list")
@@ -73,7 +73,8 @@ class MainActivityCopyMoveFlowTest : IntegrationTestBase() {
 
         // Focus report.txt (item 3 in Documents) and open Actions -> Move (6).
         focusHome()
-        pressHome(Key.Three)
+        pressHome(Key.DirectionDown)
+        pressHome(Key.DirectionDown)
         composeRule.onNodeWithText("report.txt").assertIsSelected()
         dispatchHardware(KeyEvent.KEYCODE_STAR)
         waitForTag("actions-list")

@@ -42,9 +42,9 @@ import com.crowleysimon.files.R
 import com.crowleysimon.files.data.FileOpError
 import com.crowleysimon.files.domain.NameError
 import com.crowleysimon.files.domain.NameRules
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.family.ui.input.literalDigit
 
@@ -235,22 +235,18 @@ fun EditNameScreen(
                 Text(stringResource(if (saving) R.string.home_loading else R.string.common_save))
             }
         }
-        HintBar(
-            hints = buildList {
-                add(Hint("OK", stringResource(R.string.hint_save), onClick = ::submit))
-                if (fieldFocused) {
-                    add(Hint("▼", stringResource(R.string.hint_save), onClick = ::focusSave))
-                    add(
-                        Hint(
-                            "Back",
-                            stringResource(
-                                if (value.text.isEmpty()) R.string.hint_close else R.string.hint_erase,
-                            ),
-                            onClick = ::backFromField,
-                        ),
-                    )
-                }
-            },
+        SoftkeyBar(
+            left = if (fieldFocused) Softkey("▼", stringResource(R.string.hint_save), onClick = ::focusSave) else null,
+            center = Softkey("OK", stringResource(R.string.hint_save), onClick = ::submit),
+            right = if (fieldFocused) {
+                Softkey(
+                    "Back",
+                    stringResource(
+                        if (value.text.isEmpty()) R.string.hint_close else R.string.hint_erase,
+                    ),
+                    onClick = ::backFromField,
+                )
+            } else null,
         )
     }
 }

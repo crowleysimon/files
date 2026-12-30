@@ -25,7 +25,7 @@ class MainActivityMultiSelectBatchFlowTest : IntegrationTestBase() {
 
         // Focus note.md (item 2) -> * -> Select (4 for a file).
         focusHome()
-        pressHome(Key.Two)
+        pressHome(Key.DirectionDown)
         composeRule.onNodeWithText("note.md").assertIsSelected()
         dispatchHardware(KeyEvent.KEYCODE_STAR)
         waitForTag("actions-list")
@@ -70,7 +70,7 @@ class MainActivityMultiSelectBatchFlowTest : IntegrationTestBase() {
 
         // Enter selection mode on note.md.
         focusHome()
-        pressHome(Key.Two)
+        pressHome(Key.DirectionDown)
         composeRule.onNodeWithText("note.md").assertIsSelected()
         dispatchHardware(KeyEvent.KEYCODE_STAR)
         waitForTag("actions-list")
@@ -133,7 +133,7 @@ class MainActivityMultiSelectBatchFlowTest : IntegrationTestBase() {
 
         // Enter selection mode on note.md.
         focusHome()
-        pressHome(Key.Two)
+        pressHome(Key.DirectionDown)
         composeRule.onNodeWithText("note.md").assertIsSelected()
         dispatchHardware(KeyEvent.KEYCODE_STAR)
         waitForTag("actions-list")
@@ -149,7 +149,6 @@ class MainActivityMultiSelectBatchFlowTest : IntegrationTestBase() {
 
         // Re-enter selection mode and clear via selection Actions -> Clear selection (6 for 1 item).
         focusHome()
-        pressHome(Key.Two)
         composeRule.onNodeWithText("note.md").assertIsSelected()
         dispatchHardware(KeyEvent.KEYCODE_STAR)
         waitForTag("actions-list")

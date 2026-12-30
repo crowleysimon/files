@@ -149,7 +149,7 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
         waitForText("one.txt")
         openDocuments()
         focusHome()
-        pressHome(Key.Two)
+        pressHome(Key.DirectionDown)
         composeRule.onNodeWithText("note.md").assertIsSelected()
         dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
         waitForText("Actions")
@@ -204,7 +204,7 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
 
         openDocuments()
         focusHome()
-        pressHome(Key.Two)
+        pressHome(Key.DirectionDown)
         composeRule.onNodeWithText("note.md").assertIsSelected()
         dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
         waitForText("Actions")
@@ -286,7 +286,7 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
         assertTrue(fixture.file("Documents/sub/Archive").isDirectory)
 
         focusHome()
-        pressHome(Key.Two)
+        pressHome(Key.DirectionDown)
         composeRule.onNodeWithText("note.md").assertIsSelected()
         dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
         waitForText("Actions")
@@ -307,7 +307,7 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
         runBlocking { recentOpens.upsert(RecentOpenEntity(fixture.note.absolutePath, 123L)) }
 
         focusHome()
-        pressHome(Key.Two)
+        pressHome(Key.DirectionDown)
         composeRule.onNodeWithText("note.md").assertIsSelected()
         dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
         waitForText("Actions")
@@ -322,7 +322,6 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
         back()
         waitForText("note.md")
         focusHome()
-        pressHome(Key.Two)
         composeRule.onNodeWithText("note.md").assertIsSelected()
         dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
         waitForText("Actions")

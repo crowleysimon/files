@@ -13,12 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -44,18 +42,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.HomeTabs
-import com.crowleysimon.family.ui.components.LocalListPosition
 import com.crowleysimon.family.ui.components.ScreenHeader
 import com.crowleysimon.family.ui.components.SectionHeader
-import com.crowleysimon.family.ui.components.listPositionAt
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.family.ui.input.numberShortcut
+import com.crowleysimon.family.ui.theme.FamilyTheme
 import com.crowleysimon.files.R
 import com.crowleysimon.files.domain.FileEntry
+import com.crowleysimon.files.domain.FileKind
 import com.crowleysimon.files.domain.Format
 import com.crowleysimon.files.domain.MimeTypes
 import com.crowleysimon.files.domain.PickerRequest
@@ -135,15 +133,20 @@ fun HomeScreen(
             storageTitle = storageTitle,
         )
     }
-    val shortcutNumbers = remember(rows) {
-        val map = HashMap<Int, Int>()
-        var n = 1
-        rows.forEachIndexed { index, row ->
-            if (row.isSelectable() && n <= 9) {
-                map[index] = n++
+    val showShortcuts = state.tab == HomeTab.FILES && state.folderPath == null && !state.picker.isPicker
+    val shortcutNumbers = remember(rows, showShortcuts) {
+        if (!showShortcuts) {
+            emptyMap()
+        } else {
+            val map = HashMap<Int, Int>()
+            var n = 1
+            rows.forEachIndexed { index, row ->
+                if (row.isSelectable() && n <= 9) {
+                    map[index] = n++
+                }
             }
+            map
         }
-        map
     }
     var selectedIndex by rememberSaveable(state.tab, state.folderPath) {
         mutableIntStateOf(rows.indexOfFirst { it.isSelectable() }.coerceAtLeast(0))
@@ -311,7 +314,7 @@ fun HomeScreen(
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     val number = event.key.numberShortcut()
-                    if (number != null) {
+                    if (number != null && showShortcuts) {
                         if (!isInitialPress(event.nativeKeyEvent.repeatCount)) return@onPreviewKeyEvent true
                         val target = rows.nthSelectableIndex(number) ?: return@onPreviewKeyEvent false
                         select(target)
@@ -373,76 +376,59 @@ fun HomeScreen(
             } else {
                 LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
-                        val position = listPositionAt(rows, index) { it.isSelectable() }
-                        val shortcut = if (!state.picker.isPicker) shortcutNumbers[index] else null
-                        CompositionLocalProvider(LocalListPosition provides position) {
-                            when (row) {
-                                is HomeRow.Header -> SectionHeader(row.title)
-                                is HomeRow.Recent -> RecentRow(
-                                    file = row.file,
-                                    focused = index == selectedIndex,
-                                    selected = row.file.path in state.selection,
-                                    shortcut = shortcut,
-                                    clock = clock,
-                                    onClick = { activate(row) },
-                                )
-                                is HomeRow.Location -> LocationRow(
-                                    row = row,
-                                    focused = index == selectedIndex,
-                                    shortcut = shortcut,
-                                    onClick = { activate(row) },
-                                )
-                                is HomeRow.File -> FileRow(
-                                    entry = row.entry,
-                                    focused = index == selectedIndex,
-                                    selected = row.entry.path in state.selection,
-                                    shortcut = shortcut,
-                                    clock = clock,
-                                    onClick = { activate(row) },
-                                )
-                                is HomeRow.Empty -> EmptyState(
-                                    title = row.title,
-                                    subtitle = row.hint,
-                                    modifier = Modifier.fillParentMaxSize(),
-                                )
-                            }
+                        val shortcut = shortcutNumbers[index]
+                        when (row) {
+                            is HomeRow.Header -> SectionHeader(row.title)
+                            is HomeRow.Recent -> RecentRow(
+                                file = row.file,
+                                focused = index == selectedIndex,
+                                selected = row.file.path in state.selection,
+                                shortcut = shortcut,
+                                clock = clock,
+                                onClick = { activate(row) },
+                            )
+                            is HomeRow.Location -> LocationRow(
+                                row = row,
+                                focused = index == selectedIndex,
+                                shortcut = shortcut,
+                                onClick = { activate(row) },
+                            )
+                            is HomeRow.File -> FileRow(
+                                entry = row.entry,
+                                focused = index == selectedIndex,
+                                selected = row.entry.path in state.selection,
+                                shortcut = shortcut,
+                                clock = clock,
+                                onClick = { activate(row) },
+                            )
+                            is HomeRow.Empty -> EmptyState(
+                                title = row.title,
+                                subtitle = row.hint,
+                                icon = FamilyIcons.Folder,
+                                modifier = Modifier.fillParentMaxSize(),
+                            )
                         }
                     }
                 }
             }
         }
-        HintBar(
-            hints = buildList {
-                add(
-                    Hint(
-                        "Call",
-                        callHint,
-                        onClick = ::primaryAction,
-                    ),
-                )
-                add(
-                    Hint(
-                        "✱",
-                        stringResource(
-                            if (state.picker.isPicker && !state.picker.allowMultiple) {
-                                R.string.hint_details
-                            } else {
-                                R.string.hint_actions
-                            },
-                        ),
-                        onClick = ::handleActions,
-                    ),
-                )
-                add(Hint("#", stringResource(R.string.hint_search), onClick = ::searchHere))
-                if (state.selectionMode && onBack != null) {
-                    add(
-                        Hint(
-                            "Back",
-                            stringResource(R.string.hint_clear),
-                            onClick = onBack,
-                        ),
-                    )
-                }
+        SoftkeyBar(
+            left = Softkey("Call", callHint, onClick = ::primaryAction),
+            center = Softkey(
+                "✱",
+                stringResource(
+                    if (state.picker.isPicker && !state.picker.allowMultiple) {
+                        R.string.hint_details
+                    } else {
+                        R.string.hint_actions
+                    },
+                ),
+                onClick = ::handleActions,
+            ),
+            right = if (state.selectionMode && onBack != null) {
+                Softkey("Back", stringResource(R.string.hint_clear), onClick = onBack)
+            } else {
+                Softkey("#", stringResource(R.string.hint_search), onClick = ::searchHere)
             },
         )
     }
@@ -497,7 +483,7 @@ private fun RecentRow(
                         .testTag("selection-check"),
                 )
             }
-            TypeBadge(MimeTypes.badge(file.name, false))
+            TypeIcon(fileIconForName(file.name, false))
         }
     }
 }
@@ -545,7 +531,7 @@ private fun FileRow(
                         .testTag("selection-check"),
                 )
             }
-            TypeBadge(MimeTypes.badge(entry))
+            TypeIcon(fileIconForEntry(entry))
         }
     }
 }
@@ -569,35 +555,55 @@ private fun LocationRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = Format.displayPath(row.detail),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                val subtitle = Format.displayPath(row.detail)
+                if (subtitle.isNotEmpty() && !subtitle.equals(row.label, ignoreCase = true)) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            TypeBadge(if (row.removable) "SD" else "DIR")
+            TypeIcon(FamilyIcons.Folder)
         }
     }
 }
 
 @Composable
-private fun TypeBadge(label: String) {
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(12.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            maxLines = 1,
-        )
-    }
+private fun TypeIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = FamilyTheme.colors.textSecondary,
+        modifier = Modifier.size(18.dp),
+    )
 }
+
+private fun fileIconForEntry(entry: FileEntry): androidx.compose.ui.graphics.vector.ImageVector =
+    when (MimeTypes.kind(entry)) {
+        FileKind.FOLDER -> FamilyIcons.Folder
+        FileKind.IMAGE, FileKind.VIDEO -> FamilyIcons.FileImage
+        FileKind.AUDIO -> FamilyIcons.FileAudio
+        FileKind.ARCHIVE -> FamilyIcons.Archive
+        FileKind.TEXT, FileKind.PDF, FileKind.DOCUMENT -> FamilyIcons.FileText
+        FileKind.APK, FileKind.FILE -> FamilyIcons.FileGeneric
+    }
+
+private fun fileIconForName(name: String, isDirectory: Boolean): androidx.compose.ui.graphics.vector.ImageVector =
+    fileIconForEntry(
+        FileEntry(
+            name = name,
+            path = name,
+            isDirectory = isDirectory,
+            size = 0L,
+            modifiedAt = 0L,
+            addedAt = 0L,
+            mimeType = MimeTypes.forName(name),
+            isHidden = false,
+        ),
+    )
 
 private fun buildRows(
     state: HomeUiState,

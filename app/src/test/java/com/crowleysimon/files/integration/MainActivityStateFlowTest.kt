@@ -48,7 +48,7 @@ class MainActivityStateFlowTest : IntegrationTestBase() {
         pressHome(Key.Two)
         pressHome(Key.DirectionCenter)
         waitForText("note.md")
-        pressHome(Key.Two)
+        pressHome(Key.DirectionDown)
         composeRule.onNodeWithText("note.md").assertIsSelected()
 
         composeRule.activityRule.scenario.recreate()

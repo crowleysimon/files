@@ -33,7 +33,7 @@ class MainActivityEdgeAndRepeatFlowTest : IntegrationTestBase() {
 
         // Focus note.md (item 2) -> * -> Rename (3).
         focusHome()
-        pressHome(Key.Two)
+        pressHome(Key.DirectionDown)
         composeRule.onNodeWithText("note.md").assertIsSelected()
         dispatchHardware(KeyEvent.KEYCODE_STAR)
         waitForTag("actions-list")
