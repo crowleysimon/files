@@ -1,12 +1,5 @@
 package com.crowleysimon.files.integration
 
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Test
 
@@ -14,47 +7,38 @@ import org.junit.Test
 class MainActivityStateFlowTest : IntegrationTestBase() {
     @Test
     fun focusedRecentRowSurvivesATabRoundTrip() {
-        waitForText("one.txt")
-        composeRule.onNodeWithText("one.txt").assertIsSelected()
-        focusHome()
+        home.awaitEntry("one.txt")
+        home.assertEntrySelected("one.txt")
 
-        pressHome(Key.DirectionRight)
-        waitForText("Documents")
-        pressHome(Key.DirectionLeft)
-        waitForText("one.txt")
+        home.switchToFilesTab()
+        home.awaitEntry("Documents")
+        home.switchToRecentTab()
+        home.awaitEntry("one.txt")
 
-        composeRule.onNodeWithText("one.txt").assertIsSelected()
+        home.assertEntrySelected("one.txt")
     }
 
     @Test
     fun focusedRecentRowSurvivesAPushedScreen() {
-        waitForText("one.txt")
-        composeRule.onNodeWithText("one.txt").assertIsSelected()
-        focusHome()
-        dispatchHardware(android.view.KeyEvent.KEYCODE_STAR)
-        waitForText("Actions")
+        home.awaitEntry("one.txt")
+        home.assertEntrySelected("one.txt")
+        home.focus()
+        app.actions.openWithStarAwaitingTitle()
 
-        back()
-        waitForText("one.txt")
-        composeRule.onNodeWithText("one.txt").assertIsSelected()
+        app.back()
+        home.awaitEntry("one.txt")
+        home.assertEntrySelected("one.txt")
     }
 
     @Test
     fun activityRecreationKeepsTheFolderAndItsFocus() {
-        waitForText("one.txt")
-        focusHome()
-        pressHome(Key.DirectionRight)
-        waitForText("Documents")
-        pressHome(Key.Two)
-        pressHome(Key.DirectionCenter)
-        waitForText("note.md")
-        pressHome(Key.Two)
-        composeRule.onNodeWithText("note.md").assertIsSelected()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
+        home.selectAt(2, "note.md")
 
-        composeRule.activityRule.scenario.recreate()
-        composeRule.waitForIdle()
+        app.recreateActivity()
 
-        waitForText("note.md")
-        composeRule.onNodeWithText("note.md").assertIsSelected()
+        home.awaitEntry("note.md")
+        home.assertEntrySelected("note.md")
     }
 }

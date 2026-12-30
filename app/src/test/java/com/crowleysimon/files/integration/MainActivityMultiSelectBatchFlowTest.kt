@@ -1,17 +1,5 @@
 package com.crowleysimon.files.integration
 
-import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.printToString
-import androidx.compose.ui.test.requestFocus
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,47 +7,35 @@ import org.junit.Test
 
 @HiltAndroidTest
 class MainActivityMultiSelectBatchFlowTest : IntegrationTestBase() {
-
     @Test
     fun selectMultipleFilesAndBatchDeleteRemovesAllSelectedAndClearsMode() {
-        waitForText("one.txt")
-        openDocuments()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
         // Focus note.md (item 2) -> * -> Select (4 for a file).
-        focusHome()
-        pressHome(Key.Two)
-        composeRule.onNodeWithText("note.md").assertIsSelected()
-        dispatchHardware(KeyEvent.KEYCODE_STAR)
-        waitForTag("actions-list")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Four) }
-
-        waitForSubstring("1 selected")
+        home.focusAt(2, "note.md")
+        app.actions.openWithStar()
+        app.actions.choose(4)
+        home.awaitSelectionCount(1)
 
         // Move down to report.txt and toggle it with Center.
-        focusHome()
-        pressHome(Key.DirectionDown)
-        pressHome(Key.DirectionCenter)
-        waitForSubstring("2 selected")
+        home.focus()
+        home.moveFocusDown()
+        home.toggleFocusedSelection()
+        home.awaitSelectionCount(2)
 
         // Hardware Call in selection mode opens selection Actions; Delete is item 3.
-        dispatchHardware(KeyEvent.KEYCODE_CALL)
-        waitForTag("actions-list")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Three) }
+        app.actions.openForSelectionWithCall()
+        app.actions.choose(3)
 
-        waitForSubstring("Delete 2 items?")
-        composeRule.onNodeWithTag("confirm-action").performClick()
+        app.actions.awaitBatchDeleteConfirmation(2)
+        app.actions.confirmBatchAction()
 
-        waitForText("Changed 2 items")
-        composeRule.onNodeWithTag("operation-screen").requestFocus()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("operation-screen").performKeyInput { pressKey(Key.DirectionCenter) }
+        app.destination.awaitChanged(2)
+        app.destination.completeOperation()
 
-        waitForText("sub")
-        waitForGoneSubstring("2 selected")
+        home.awaitEntry("sub")
+        home.awaitSelectionCountGone(2)
         assertFalse(fixture.note.exists())
         assertFalse(fixture.report.exists())
         assertTrue(fixture.sub.isDirectory)
@@ -67,58 +43,40 @@ class MainActivityMultiSelectBatchFlowTest : IntegrationTestBase() {
 
     @Test
     fun selectAllAndBatchCopyCopiesAllVisibleItemsToDestination() {
-        waitForText("one.txt")
-        openDocuments()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
         // Enter selection mode on note.md.
-        focusHome()
-        pressHome(Key.Two)
-        composeRule.onNodeWithText("note.md").assertIsSelected()
-        dispatchHardware(KeyEvent.KEYCODE_STAR)
-        waitForTag("actions-list")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Four) }
-        waitForSubstring("1 selected")
+        home.focusAt(2, "note.md")
+        app.actions.openWithStar()
+        app.actions.choose(4)
+        home.awaitSelectionCount(1)
 
         // Open selection Actions (1 selected -> 1=Copy, 2=Move, 3=Delete, 4=Details, 5=Select all).
-        dispatchHardware(KeyEvent.KEYCODE_STAR)
-        waitForTag("actions-list")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Five) }
-        waitForSubstring("3 selected")
+        app.actions.openWithStar()
+        app.actions.choose(5)
+        home.awaitSelectionCount(3)
 
         // Open selection Actions via Call -> Copy (1).
-        dispatchHardware(KeyEvent.KEYCODE_CALL)
-        waitForTag("actions-list")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.One) }
+        app.actions.openForSelectionWithCall()
+        app.actions.choose(1)
 
         // Navigate up to root and into Download.
-        waitForText("Copy to")
-        waitForText("sub")
-        back()
-        waitForText("Download")
-        composeRule.onNodeWithTag("destination-list").requestFocus()
-        composeRule.waitForIdle()
-        pressDestination(Key.DirectionDown)
-        pressDestination(Key.DirectionDown)
-        pressDestination(Key.DirectionDown)
-        pressDestination(Key.DirectionCenter)
-        waitForText("No folders here")
+        app.destination.awaitDestination("Copy to", "sub")
+        app.destination.goUp()
+        app.destination.awaitFolder("Download")
+        app.destination.focus()
+        app.destination.moveDown(3)
+        app.destination.openFocusedRow()
+        app.destination.awaitEmptyFolder()
 
-        composeRule.onNodeWithTag("destination-list").requestFocus()
-        composeRule.waitForIdle()
-        pressDestination(Key.DirectionCenter)
+        app.destination.focus()
+        app.destination.openFocusedRow()
 
         try {
-            waitForText("Changed 3 items")
+            app.destination.awaitChanged(3)
         } catch (failure: Throwable) {
-            // Include the actual UI and saved journal in the assertion since
-            // Robolectric may suppress Compose logging and stderr.
-            val ui = composeRule.onRoot(useUnmergedTree = true).printToString()
+            // Robolectric may suppress Compose logging and stderr; retain the saved journal.
             var journal = ""
             listOf("file_operations", "file_operation_entries", "selection_payloads").forEach { table ->
                 journal += "$table:\n"
@@ -128,14 +86,12 @@ class MainActivityMultiSelectBatchFlowTest : IntegrationTestBase() {
                     }
                 }
             }
-            throw AssertionError("Live UI:\n$ui\nSaved journal:\n$journal", failure)
+            throw AssertionError("Saved journal:\n$journal", failure)
         }
-        composeRule.onNodeWithTag("operation-screen").requestFocus()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("operation-screen").performKeyInput { pressKey(Key.DirectionCenter) }
+        app.destination.completeOperation()
 
-        waitForText("note.md")
-        waitForGoneSubstring("3 selected")
+        home.awaitEntry("note.md")
+        home.awaitSelectionCountGone(3)
         assertTrue(fixture.file("Download/note.md").isFile)
         assertTrue(fixture.file("Download/report.txt").isFile)
         assertTrue(fixture.file("Download/sub").isDirectory)
@@ -146,68 +102,33 @@ class MainActivityMultiSelectBatchFlowTest : IntegrationTestBase() {
 
     @Test
     fun backClearsSelectionBeforeNavigatingUpAndClearSelectionActionWorks() {
-        waitForText("one.txt")
-        openDocuments()
+        home.awaitEntry("one.txt")
+        home.openFolderFromRecent("Documents", position = 2, expectedEntry = "note.md")
 
         // Enter selection mode on note.md.
-        focusHome()
-        pressHome(Key.Two)
-        composeRule.onNodeWithText("note.md").assertIsSelected()
-        dispatchHardware(KeyEvent.KEYCODE_STAR)
-        waitForTag("actions-list")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Four) }
-        waitForSubstring("1 selected")
+        home.focusAt(2, "note.md")
+        app.actions.openWithStar()
+        app.actions.choose(4)
+        home.awaitSelectionCount(1)
 
         // First Back exits selection mode without leaving Documents.
-        back()
-        waitForGoneSubstring("1 selected")
-        waitForText("note.md")
+        app.back()
+        home.awaitSelectionCountGone(1)
+        home.awaitEntry("note.md")
 
         // Re-enter selection mode and clear via selection Actions -> Clear selection (6 for 1 item).
-        focusHome()
-        pressHome(Key.Two)
-        composeRule.onNodeWithText("note.md").assertIsSelected()
-        dispatchHardware(KeyEvent.KEYCODE_STAR)
-        waitForTag("actions-list")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Four) }
-        waitForSubstring("1 selected")
+        home.focusAt(2, "note.md")
+        app.actions.openWithStar()
+        app.actions.choose(4)
+        home.awaitSelectionCount(1)
 
-        dispatchHardware(KeyEvent.KEYCODE_STAR)
-        waitForTag("actions-list")
-        composeRule.onNodeWithTag("actions-list").requestFocus()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("actions-list").performKeyInput { pressKey(Key.Six) }
-        waitForGoneSubstring("1 selected")
-        waitForText("note.md")
+        app.actions.openWithStar()
+        app.actions.choose(6)
+        home.awaitSelectionCountGone(1)
+        home.awaitEntry("note.md")
 
         // Now Back navigates up to root.
-        back()
-        waitForText("archive.zip")
-    }
-
-    private fun waitForSubstring(text: String) {
-        composeRule.waitUntilExactlyOneExists(hasText(text, substring = true), timeoutMillis = 5_000)
-    }
-
-    private fun waitForGoneSubstring(text: String) {
-        composeRule.waitUntilDoesNotExist(hasText(text, substring = true), timeoutMillis = 5_000)
-    }
-
-    private fun pressDestination(key: Key) {
-        composeRule.onNodeWithTag("destination-list").performKeyInput { pressKey(key) }
-        composeRule.waitForIdle()
-    }
-
-    private fun openDocuments() {
-        focusHome()
-        pressHome(Key.DirectionRight)
-        waitForText("Documents")
-        pressHome(Key.Two)
-        pressHome(Key.DirectionCenter)
-        waitForText("note.md")
+        app.back()
+        home.awaitEntry("archive.zip")
     }
 }
