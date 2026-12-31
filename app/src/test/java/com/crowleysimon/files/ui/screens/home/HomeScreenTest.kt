@@ -19,6 +19,8 @@ import com.crowleysimon.files.domain.PickerRequest
 import com.crowleysimon.files.domain.RecentFile
 import com.crowleysimon.files.domain.RecentGroup
 import com.crowleysimon.files.domain.RecentPeriod
+import com.crowleysimon.files.domain.StorageRoot
+import com.crowleysimon.files.domain.StorageShortcut
 import com.crowleysimon.files.ui.theme.FilesTheme
 import java.time.Clock
 import java.time.Instant
@@ -108,16 +110,16 @@ class HomeScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("YESTERDAY").assertIsDisplayed()
-        val headerTopAtLaunch = composeRule.onNodeWithText("YESTERDAY")
+        composeRule.onNodeWithText("Yesterday").assertIsDisplayed()
+        val headerTopAtLaunch = composeRule.onNodeWithText("Yesterday")
             .getUnclippedBoundsInRoot().top.value
 
         composeRule.onNodeWithTag("home-list").requestFocus()
         composeRule.onNodeWithTag("home-list").performKeyInput { pressKey(Key.DirectionDown) }
 
         composeRule.onNodeWithText("y1.txt").assertIsSelected()
-        composeRule.onNodeWithText("YESTERDAY").assertIsDisplayed()
-        val headerTopAfterDown = composeRule.onNodeWithText("YESTERDAY")
+        composeRule.onNodeWithText("Yesterday").assertIsDisplayed()
+        val headerTopAfterDown = composeRule.onNodeWithText("Yesterday")
             .getUnclippedBoundsInRoot().top.value
         assertEquals(headerTopAtLaunch, headerTopAfterDown, 0.5f)
     }
@@ -160,8 +162,8 @@ class HomeScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("YESTERDAY").assertIsDisplayed()
-        val headerTopAtLaunch = composeRule.onNodeWithText("YESTERDAY")
+        composeRule.onNodeWithText("Yesterday").assertIsDisplayed()
+        val headerTopAtLaunch = composeRule.onNodeWithText("Yesterday")
             .getUnclippedBoundsInRoot().top.value
         val listBottom = composeRule.onNodeWithTag("home-list").getUnclippedBoundsInRoot().bottom.value
 
@@ -179,8 +181,8 @@ class HomeScreenTest {
         composeRule.onNodeWithTag("home-list").performKeyInput { pressKey(Key.DirectionDown) }
 
         composeRule.onNodeWithText("y3.txt").assertIsSelected()
-        composeRule.onNodeWithText("YESTERDAY").assertIsDisplayed()
-        val headerTopAfterDown = composeRule.onNodeWithText("YESTERDAY")
+        composeRule.onNodeWithText("Yesterday").assertIsDisplayed()
+        val headerTopAfterDown = composeRule.onNodeWithText("Yesterday")
             .getUnclippedBoundsInRoot().top.value
         assertEquals(headerTopAtLaunch, headerTopAfterDown, 0.5f)
     }
@@ -230,24 +232,17 @@ class HomeScreenTest {
 
     @Test
     @Config(sdk = [34], qualifiers = "w320dp-h480dp")
-    fun jumpingToTheLastRecentRowScrollsItClearOfTheHintBar() {
-        val files = (1..7).map { n ->
-            RecentFile(
-                path = "/storage/r$n.txt",
-                name = "r$n.txt",
-                size = 1,
-                modifiedAt = clock.millis() - n,
-                addedAt = clock.millis() - n,
-                openedAt = 0,
-                mimeType = "text/plain",
-            )
+    fun jumpingToTheLastShortcutRowScrollsItClearOfTheHintBar() {
+        val shortcuts = (1..7).map { n ->
+            StorageShortcut(label = "Folder $n", path = "/storage/folder$n")
         }
         composeRule.setContent {
             FilesTheme {
                 HomeScreen(
                     state = HomeUiState(
-                        tab = HomeTab.RECENT,
-                        groups = listOf(RecentGroup(RecentPeriod.TODAY, files)),
+                        tab = HomeTab.FILES,
+                        folderPath = null,
+                        shortcuts = shortcuts,
                     ),
                     onTabChange = {},
                     onOpenRecent = {},
@@ -266,8 +261,8 @@ class HomeScreenTest {
         composeRule.onNodeWithTag("home-list").requestFocus()
         composeRule.onNodeWithTag("home-list").performKeyInput { pressKey(Key.Seven) }
 
-        composeRule.onNodeWithText(files.last().name).assertIsSelected()
-        assertFocusedRowFitsInsideTheList(files.last().name)
+        composeRule.onNodeWithText(shortcuts.last().label).assertIsSelected()
+        assertFocusedRowFitsInsideTheList(shortcuts.last().label)
     }
 
     private fun assertFocusedRowFitsInsideTheList(name: String) {
@@ -316,15 +311,22 @@ class HomeScreenTest {
 
     @Test
     fun numberKeysJumpPastSectionHeaders() {
-        var opened: RecentFile? = null
+        var openedPath: String? = null
+        val shortcut = StorageShortcut(label = "Downloads", path = "/storage/Downloads")
+        val storage = StorageRoot(id = "primary", label = "Phone storage", path = "/storage", removable = false)
         composeRule.setContent {
             FilesTheme {
                 HomeScreen(
-                    state = recentState(),
+                    state = HomeUiState(
+                        tab = HomeTab.FILES,
+                        folderPath = null,
+                        shortcuts = listOf(shortcut),
+                        roots = listOf(storage),
+                    ),
                     onTabChange = {},
-                    onOpenRecent = { opened = it },
+                    onOpenRecent = {},
                     onOpenEntry = {},
-                    onOpenLocation = {},
+                    onOpenLocation = { openedPath = it },
                     onToggleSelection = {},
                     onSelectionActions = {},
                     onDeliverSelection = {},
@@ -339,7 +341,7 @@ class HomeScreenTest {
         composeRule.onNodeWithTag("home-list").performKeyInput { pressKey(Key.Two) }
         composeRule.onNodeWithTag("home-list").performKeyInput { pressKey(Key.DirectionCenter) }
 
-        composeRule.runOnIdle { assertEquals(second, opened) }
+        composeRule.runOnIdle { assertEquals(storage.path, openedPath) }
     }
 
     @Test

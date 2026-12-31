@@ -47,9 +47,10 @@ import com.crowleysimon.files.domain.MimeTypes
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.family.ui.input.literalDigit
 import java.time.Clock
@@ -267,6 +268,7 @@ fun SearchScreen(
                         title = stringResource(
                             if (query.isBlank()) R.string.search_start else R.string.search_empty,
                         ),
+                        icon = FamilyIcons.Search,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -336,41 +338,35 @@ fun SearchScreen(
         }
         }
         val selectedResult = results.getOrNull(selected)
-        HintBar(
-            hints = buildList {
-                if (fieldFocused) {
-                    add(Hint("OK", stringResource(R.string.hint_search), onClick = ::submitAndFocusResults))
-                    add(Hint("▼", stringResource(R.string.hint_results), onClick = ::submitAndFocusResults))
-                    add(
-                        Hint(
-                            "Back",
-                            stringResource(
-                                if (fieldValue.text.isEmpty()) R.string.hint_close else R.string.hint_erase,
-                            ),
-                            onClick = ::backFromField,
+        if (fieldFocused) {
+            SoftkeyBar(
+                left = Softkey("▼", stringResource(R.string.hint_results), onClick = ::submitAndFocusResults),
+                center = Softkey("OK", stringResource(R.string.hint_search), onClick = ::submitAndFocusResults),
+                right = Softkey(
+                    "Back",
+                    stringResource(
+                        if (fieldValue.text.isEmpty()) R.string.hint_close else R.string.hint_erase,
+                    ),
+                    onClick = ::backFromField,
+                ),
+            )
+        } else {
+            SoftkeyBar(
+                left = Softkey(
+                    "▲",
+                    stringResource(R.string.hint_search),
+                    onClick = { fieldFocus.requestFocus() },
+                ),
+                center = selectedResult?.let {
+                    Softkey(
+                        "✱",
+                        stringResource(
+                            if (singlePicker) R.string.hint_details else R.string.hint_actions,
                         ),
+                        onClick = { onActions(it) },
                     )
-                } else {
-                    if (selectedResult != null) {
-                        add(
-                            Hint(
-                                "✱",
-                                stringResource(
-                                    if (singlePicker) R.string.hint_details else R.string.hint_actions,
-                                ),
-                                onClick = { onActions(selectedResult) },
-                            ),
-                        )
-                    }
-                    add(
-                        Hint(
-                            "▲",
-                            stringResource(R.string.hint_search),
-                            onClick = { fieldFocus.requestFocus() },
-                        ),
-                    )
-                }
-            },
-        )
+                },
+            )
+        }
     }
 }

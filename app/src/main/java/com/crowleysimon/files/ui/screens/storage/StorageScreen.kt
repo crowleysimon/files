@@ -27,8 +27,11 @@ import androidx.compose.ui.unit.dp
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.HardwareProgressBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
+import com.crowleysimon.family.ui.theme.FamilyTheme
 import com.crowleysimon.files.R
 import com.crowleysimon.files.domain.Format
 import com.crowleysimon.files.domain.StorageUsage
@@ -52,6 +55,7 @@ fun StorageScreen(
             } else if (usage.isEmpty()) {
                 EmptyState(
                     title = stringResource(R.string.storage_unavailable),
+                    icon = FamilyIcons.Folder,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -100,21 +104,7 @@ fun StorageScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.height(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(usedFraction)
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(MaterialTheme.colorScheme.primary),
-                                )
-                            }
+                            HardwareProgressBar(progress = usedFraction)
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = stringResource(
@@ -135,6 +125,6 @@ fun StorageScreen(
                 )
             }
         }
-        HintBar(emptyList())
+        SoftkeyBar()
     }
 }

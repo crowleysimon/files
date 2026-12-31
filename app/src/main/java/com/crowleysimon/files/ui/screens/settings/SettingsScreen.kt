@@ -22,9 +22,9 @@ import com.crowleysimon.files.domain.SortMode
 import com.crowleysimon.files.domain.ThemeMode
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.numberedSemantics
 import com.crowleysimon.family.ui.input.shortcutNumberFor
 
@@ -171,12 +171,10 @@ fun SettingsScreen(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
         )
         val selectedItem = items.getOrNull(selected)
-        HintBar(
-            hints = if (selectedItem?.cycleable == true) {
-                listOf(Hint("◀▶", stringResource(R.string.hint_toggle), onClick = { cycleSelected(true) }))
-            } else {
-                emptyList()
-            },
+        SoftkeyBar(
+            center = if (selectedItem?.cycleable == true) {
+                Softkey("◀▶", stringResource(R.string.hint_toggle), onClick = { cycleSelected(true) })
+            } else null,
         )
     }
 }

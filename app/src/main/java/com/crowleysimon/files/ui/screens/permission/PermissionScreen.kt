@@ -32,9 +32,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.crowleysimon.files.R
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.isInitialPress
 
 @Composable
@@ -171,10 +171,8 @@ fun PermissionScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
-        HintBar(
-            hints = listOf(
-                Hint("Call", stringResource(R.string.permission_grant), onClick = onOpenSettings),
-            ),
+        SoftkeyBar(
+            left = Softkey("Call", stringResource(R.string.permission_grant), onClick = onOpenSettings),
         )
     }
 }

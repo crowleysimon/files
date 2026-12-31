@@ -221,7 +221,7 @@ class MainActivityBrowseFlowTest : IntegrationTestBase() {
 
         app.back()
         home.awaitEntry("note.md")
-        home.focusAt(2, "note.md")
+        home.assertEntrySelected("note.md")
         app.actions.openWithStarAwaitingTitle()
         app.actions.choose(7)
         app.actions.awaitDeleteDialog()

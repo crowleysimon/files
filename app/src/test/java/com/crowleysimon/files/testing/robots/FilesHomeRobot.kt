@@ -23,7 +23,7 @@ class FilesHomeRobot internal constructor(private val app: FilesActivityRobot) {
     }
 
     fun selectAt(position: Int, expectedName: String) {
-        app.pressKey(app.numberKey(position), HOME_LIST)
+        repeat(position - 1) { app.pressKey(Key.DirectionDown, HOME_LIST) }
         assertEntrySelected(expectedName)
     }
 

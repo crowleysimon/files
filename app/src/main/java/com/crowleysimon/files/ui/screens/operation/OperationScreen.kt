@@ -5,9 +5,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,9 +26,10 @@ import androidx.compose.ui.unit.dp
 import com.crowleysimon.files.R
 import com.crowleysimon.files.data.FileOpError
 import com.crowleysimon.files.data.OperationReport
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
+import com.crowleysimon.family.ui.components.HardwareProgressBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.input.isInitialPress
 
 @Composable
@@ -74,31 +73,39 @@ fun OperationScreen(
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             }
         }
-        HintBar(hints = when {
-            cancelling -> emptyList()
-            running -> listOf(Hint("OK", stringResource(R.string.hint_cancel_operation), onClick = ::finishOrCancel))
-            else -> listOf(
-                Hint("OK", stringResource(R.string.hint_done), onClick = ::finishOrCancel),
-                Hint("Call", stringResource(R.string.hint_done), onClick = ::finishOrCancel),
+        when {
+            cancelling -> SoftkeyBar()
+            running -> SoftkeyBar(
+                center = Softkey("OK", stringResource(R.string.hint_cancel_operation), onClick = ::finishOrCancel),
             )
-        })
+            else -> SoftkeyBar(
+                left = Softkey("Call", stringResource(R.string.hint_done), onClick = ::finishOrCancel),
+                center = Softkey("OK", stringResource(R.string.hint_done), onClick = ::finishOrCancel),
+            )
+        }
     }
 }
 
 @Composable
 private fun RunningContent(state: OperationState.Running, move: Boolean, deleting: Boolean) {
-    Text(text = stringResource(when {
-        deleting -> R.string.operation_deleting
-        move -> R.string.operation_moving
-        else -> R.string.operation_copying
-    }), style = MaterialTheme.typography.titleSmall)
-    Text(text = state.current, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
-    LinearWavyProgressIndicator(
-        progress = { if (state.total == 0) 0f else state.done.toFloat() / state.total },
-        modifier = Modifier.fillMaxWidth().height(10.dp),
-        color = MaterialTheme.colorScheme.primary,
-        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        amplitude = { 0.8f }, wavelength = 20.dp, waveSpeed = 12.dp,
+    Text(
+        text = stringResource(
+            when {
+                deleting -> R.string.operation_deleting
+                move -> R.string.operation_moving
+                else -> R.string.operation_copying
+            },
+        ),
+        style = MaterialTheme.typography.titleSmall,
+    )
+    Text(
+        text = state.current,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(vertical = 8.dp),
+    )
+    HardwareProgressBar(
+        progress = if (state.total == 0) 0f else state.done.toFloat() / state.total,
+        modifier = Modifier.fillMaxWidth(),
     )
     Text(text = stringResource(R.string.operation_progress, state.done, state.total),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

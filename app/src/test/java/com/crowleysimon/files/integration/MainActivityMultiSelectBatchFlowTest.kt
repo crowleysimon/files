@@ -117,7 +117,7 @@ class MainActivityMultiSelectBatchFlowTest : IntegrationTestBase() {
         home.awaitEntry("note.md")
 
         // Re-enter selection mode and clear via selection Actions -> Clear selection (6 for 1 item).
-        home.focusAt(2, "note.md")
+        home.assertEntrySelected("note.md")
         app.actions.openWithStar()
         app.actions.choose(4)
         home.awaitSelectionCount(1)

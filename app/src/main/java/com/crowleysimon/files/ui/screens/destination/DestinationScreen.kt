@@ -35,9 +35,10 @@ import com.crowleysimon.files.domain.FileEntry
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.family.ui.input.isInitialPress
 import com.crowleysimon.files.domain.Format
 
@@ -112,6 +113,7 @@ fun DestinationScreen(
             if (folders.isEmpty() && listingError == null) {
                 EmptyState(
                     title = stringResource(R.string.destination_empty),
+                    icon = FamilyIcons.Folder,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -184,23 +186,15 @@ fun DestinationScreen(
                 },
             )
         }
-        // The hint bar may only advertise keys that do something. While the
-        // destination refuses the folder, Call has no action, so the hint is
-        // dropped along with the matching row.
-        val chooseHereHints = if (refused) {
-            emptyList<Hint>()
-        } else {
-            listOf(
-                Hint(
+        SoftkeyBar(
+            left = if (!refused) {
+                Softkey(
                     "Call",
                     stringResource(if (move) R.string.hint_move_here else R.string.hint_copy_here),
                     onClick = onChooseHere,
-                ),
-            )
-        }
-        HintBar(
-            hints = chooseHereHints +
-                Hint("✱", stringResource(R.string.hint_new_folder), onClick = onNewFolder),
+                )
+            } else null,
+            center = Softkey("✱", stringResource(R.string.hint_new_folder), onClick = onNewFolder),
         )
     }
 }

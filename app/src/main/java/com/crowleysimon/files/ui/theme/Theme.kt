@@ -7,14 +7,14 @@ import com.crowleysimon.family.ui.theme.FamilyAccent
 import com.crowleysimon.family.ui.theme.FamilyTheme
 
 val FilesAccent = FamilyAccent(
-    lightPrimary = Color(0xFF455A6B),
+    lightPrimary = Color(0xFF33547D),
     lightOnPrimary = Color(0xFFFFFFFF),
-    lightPrimaryContainer = Color(0xFFDCE5ED),
-    lightOnPrimaryContainer = Color(0xFF18242E),
-    darkPrimary = Color(0xFFA7B7C8),
-    darkOnPrimary = Color(0xFF101B24),
-    darkPrimaryContainer = Color(0xFF233240),
-    darkOnPrimaryContainer = Color(0xFFD5E1EC),
+    lightPrimaryContainer = Color(0xFFEAEFF6),
+    lightOnPrimaryContainer = Color(0xFF10223A),
+    darkPrimary = Color(0xFF86B0E0),
+    darkOnPrimary = Color(0xFF081321),
+    darkPrimaryContainer = Color(0xFF142030),
+    darkOnPrimaryContainer = Color(0xFFD6E5F7),
 )
 
 @Composable
