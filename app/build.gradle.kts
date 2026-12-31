@@ -93,6 +93,11 @@ android {
             isIncludeAndroidResources = true
         }
     }
+    // Robolectric resolves Room's migration assets against the application
+    // context. Keep the exported fixtures debug-only, never packaged release.
+    sourceSets.named("debug") {
+        assets.directories.add("$projectDir/schemas")
+    }
 }
 
 androidComponents {

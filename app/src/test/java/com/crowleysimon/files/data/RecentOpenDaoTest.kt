@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,5 +75,20 @@ class RecentOpenDaoTest {
         dao.upsert(RecentOpenEntity("/a", 10))
         dao.clear()
         assertEquals(emptyList<RecentOpenEntity>(), dao.all())
+    }
+
+    @Test
+    fun retentionKeepsNewestDistinctPathsAndSchemaHasOpenedAtIndex() = runTest {
+        dao.upsertBatch((1..2_001).map { RecentOpenEntity("/storage/docs/$it", it.toLong()) })
+        val rows = dao.recent(10_000, 0)
+        assertEquals(2_000, rows.size)
+        assertEquals("/storage/docs/2001", rows.first().path)
+        assertEquals("/storage/docs/2", rows.last().path)
+        assertEquals(10, dao.recent(10, 0).size)
+        val indices = database.query("PRAGMA index_list(recent_opens)", arrayOf())
+        var hasIndex = false
+        while (indices.moveToNext()) if (indices.getString(1) == "index_recent_opens_opened_at") hasIndex = true
+        indices.close()
+        assertTrue(hasIndex)
     }
 }

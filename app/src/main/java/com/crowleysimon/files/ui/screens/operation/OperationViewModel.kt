@@ -2,13 +2,11 @@ package com.crowleysimon.files.ui.screens.operation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.crowleysimon.files.data.FileOperations
+import com.crowleysimon.files.data.OperationCoordinator
 import com.crowleysimon.files.data.OperationReport
-import com.crowleysimon.files.data.RecentOpensRepository
+import com.crowleysimon.files.data.OperationStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.io.File
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,91 +16,46 @@ import kotlinx.coroutines.launch
 sealed interface OperationState {
     data object Idle : OperationState
     data class Running(val done: Int, val total: Int, val current: String) : OperationState
+    data class Cancelling(val done: Int, val total: Int, val current: String) : OperationState
     data class Done(val report: OperationReport) : OperationState
     data class Failed(val message: String?) : OperationState
 }
 
 @HiltViewModel
-class OperationViewModel @Inject constructor(
-    private val operations: FileOperations,
-    private val recentOpens: RecentOpensRepository,
-) : ViewModel() {
+class OperationViewModel @Inject constructor(private val coordinator: OperationCoordinator) : ViewModel() {
     private val _state = MutableStateFlow<OperationState>(OperationState.Idle)
     val state: StateFlow<OperationState> = _state.asStateFlow()
+    private val _operation = MutableStateFlow<Pair<Boolean, Boolean>?>(null)
+    /** move and delete flags from the journal, never from an untrusted route payload. */
+    val operation: StateFlow<Pair<Boolean, Boolean>?> = _operation.asStateFlow()
+    private var observer: Job? = null
 
-    private var job: Job? = null
-    private var started = false
-    private var cancelRequested = false
-
-    /**
-     * A blank destination means delete. This keeps the small navigator's
-     * Screen.Operation payload unchanged while still covering all three jobs.
-     */
-    fun start(sources: List<String>, destination: String, move: Boolean) {
-        if (started) return
-        started = true
-        val total = sources.size
-        if (sources.isEmpty()) {
-            _state.value = OperationState.Done(OperationReport())
-            return
-        }
-        val directories = sources.associateWith { File(it).isDirectory }
-        job = viewModelScope.launch {
-            try {
-                _state.value = OperationState.Running(0, total, File(sources.first()).name)
-                val progress: (Int, Int, String) -> Unit = { done, all, current ->
-                    if (!cancelRequested) {
-                        _state.value = OperationState.Running(done, all, current)
-                    }
+    fun start(id: String) {
+        if (observer != null) return
+        coordinator.start(id)
+        observer = viewModelScope.launch {
+            coordinator.observe(id).collect { journal ->
+                if (journal == null) {
+                    _state.value = OperationState.Failed("This operation is no longer available.")
+                    return@collect
                 }
-                val report = when {
-                    destination.isBlank() -> operations.delete(sources.map(::File), progress)
-                    move -> operations.move(sources.map(::File), File(destination), progress)
-                    else -> operations.copy(sources.map(::File), File(destination), progress)
+                val report = OperationCoordinator.report(journal)
+                val settled = report.succeeded.size + report.failed.size + report.partial.size
+                val current = journal.entries.firstOrNull {
+                    it.state !in setOf(com.crowleysimon.files.data.EntryStatus.SUCCEEDED,
+                        com.crowleysimon.files.data.EntryStatus.FAILED, com.crowleysimon.files.data.EntryStatus.PARTIAL)
+                }?.source?.substringAfterLast('/').orEmpty()
+                _operation.value = (journal.operation.kind == "MOVE") to (journal.operation.kind == "DELETE")
+                _state.value = when (journal.operation.state) {
+                    OperationStatus.DONE -> OperationState.Done(report)
+                    OperationStatus.CANCELLED -> OperationState.Done(report)
+                    OperationStatus.CANCELLING -> OperationState.Cancelling(settled, journal.entries.size, current)
+                    else -> OperationState.Running(settled, journal.entries.size, current)
                 }
-                if (!cancelRequested) {
-                    updateRecentHistory(report, destination, move, directories)
-                    _state.value = OperationState.Done(
-                        if (cancelRequested) report.copy(cancelled = true) else report,
-                    )
-                }
-            } catch (cancelled: CancellationException) {
-                _state.value = OperationState.Done(OperationReport(cancelled = true))
-                throw cancelled
-            } catch (error: Exception) {
-                _state.value = OperationState.Failed(error.message)
             }
         }
     }
 
-    fun cancel() {
-        if (!started || cancelRequested) return
-        cancelRequested = true
-        job?.cancel()
-        _state.value = OperationState.Done(OperationReport(cancelled = true))
-    }
-
-    private suspend fun updateRecentHistory(
-        report: OperationReport,
-        destination: String,
-        move: Boolean,
-        directories: Map<String, Boolean>,
-    ) {
-        when {
-            destination.isBlank() -> {
-                report.succeeded.forEach { path ->
-                    if (directories[path] == true) {
-                        recentOpens.forgetUnder(path)
-                    } else {
-                        recentOpens.forget(listOf(path))
-                    }
-                }
-            }
-            move -> {
-                report.succeeded.forEach { path ->
-                    recentOpens.move(path, File(destination, File(path).name).path)
-                }
-            }
-        }
-    }
+    fun cancel(id: String) { viewModelScope.launch { coordinator.cancel(id) } }
+    fun acknowledge(id: String) { viewModelScope.launch { coordinator.acknowledge(id) } }
 }

@@ -19,6 +19,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -31,6 +33,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crowleysimon.files.R
+import com.crowleysimon.files.data.ListingError
+import com.crowleysimon.files.data.display
+import com.crowleysimon.files.data.FileOpError
+import com.crowleysimon.files.data.SelectionStore
+import com.crowleysimon.files.data.OperationCoordinator
 import com.crowleysimon.files.domain.PickerRequest
 import com.crowleysimon.files.domain.HintBarStyle
 import com.crowleysimon.family.ui.components.FamilyHintBarStyle
@@ -40,6 +47,7 @@ import com.crowleysimon.files.ui.nav.HardwareKey
 import com.crowleysimon.files.ui.nav.Navigator
 import com.crowleysimon.files.ui.nav.Screen
 import com.crowleysimon.files.ui.nav.saveKey
+import com.crowleysimon.files.ui.nav.withDurableSelection
 import com.crowleysimon.files.ui.screens.home.HomeRow
 import com.crowleysimon.files.ui.screens.home.HomeScreen
 import com.crowleysimon.files.ui.screens.home.HomeTab
@@ -65,7 +73,9 @@ import com.crowleysimon.files.ui.screens.settings.SettingsScreen
 import com.crowleysimon.files.ui.screens.settings.SettingsViewModel
 import com.crowleysimon.files.ui.screens.storage.StorageScreen
 import com.crowleysimon.files.ui.screens.storage.StorageViewModel
+import com.crowleysimon.files.data.toError
 import java.io.File
+import kotlinx.coroutines.launch
 
 @Composable
 fun FilesRoot(
@@ -81,6 +91,7 @@ fun FilesRoot(
     val root: RootViewModel = hiltViewModel()
     val home: HomeViewModel = hiltViewModel()
     val context = LocalContext.current
+    val operationScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val settings by root.settings.collectAsStateWithLifecycle()
@@ -101,9 +112,15 @@ fun FilesRoot(
     val screen = navigator.current
     val screenState = rememberSaveableStateHolder()
 
-    DisposableEffect(navigator, screenState) {
+    DisposableEffect(navigator, screenState, operationScope) {
         navigator.onScreenRemoved = { removed -> screenState.removeState(removed.saveKey()) }
-        onDispose { navigator.onScreenRemoved = null }
+        navigator.beforePush = { screen, prepared ->
+            operationScope.launch { prepared(screen.withDurableSelection(root.selectionStore)) }
+        }
+        onDispose {
+            navigator.onScreenRemoved = null
+            navigator.beforePush = null
+        }
     }
 
     fun handleBack() {
@@ -135,6 +152,12 @@ fun FilesRoot(
                 is com.crowleysimon.files.ui.screens.home.HomeEvent.OpenFile -> onOpenFile(event.path)
                 is com.crowleysimon.files.ui.screens.home.HomeEvent.Deliver -> onDeliver(event.paths)
             }
+        }
+    }
+
+    LaunchedEffect(home) {
+        home.error.collect { error ->
+            if (error != null) Toast.makeText(context, error.display(context), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -296,6 +319,7 @@ fun FilesRoot(
                         navigator = navigator,
                         controller = controller,
                         home = home,
+                        selectionStore = root.selectionStore,
                         pickerRequest = pickerRequest,
                         onOpenFile = onOpenFile,
                         onShareFile = onShareFile,
@@ -314,6 +338,8 @@ fun FilesRoot(
                         screen = screen,
                         navigator = navigator,
                         home = home,
+                        selectionStore = root.selectionStore,
+                        operations = root.operations,
                     )
 
                     is Screen.Operation -> OperationDestination(
@@ -322,12 +348,12 @@ fun FilesRoot(
                         home = home,
                     )
 
-                    is Screen.ConfirmDelete -> ConfirmDeleteScreen(
-                        paths = screen.paths,
-                        onConfirm = {
-                            navigator.replaceTop(Screen.Operation(screen.paths, "", false))
-                        },
-                        onDismiss = { navigator.pop() },
+                    is Screen.ConfirmDelete -> ConfirmDeleteDestination(
+                        screen = screen,
+                        navigator = navigator,
+                        home = home,
+                        selectionStore = root.selectionStore,
+                        operations = root.operations,
                     )
 
                     is Screen.Search -> SearchDestination(
@@ -437,20 +463,25 @@ private fun ActionsDestination(
     navigator: Navigator,
     controller: AppController,
     home: HomeViewModel,
+    selectionStore: SelectionStore,
     pickerRequest: PickerRequest,
     onOpenFile: (String) -> Unit,
     onShareFile: (String) -> Unit,
 ) {
-    val items = remember(screen, pickerRequest) {
+    val restored by produceState<List<String>?>(initialValue = null, screen) {
+        value = if (screen.selectionId.isBlank()) screen.selection else selectionStore.read(screen.selectionId)
+    }
+    val selection = restored ?: return
+    val items = remember(screen, pickerRequest, selection) {
         buildActions(
             targetPath = screen.targetPath,
             isDirectory = screen.isDirectory,
             isRoot = screen.isRoot,
-            selection = screen.selection,
+            selection = selection,
             picker = pickerRequest.isPicker,
         )
     }
-    val sources = screen.selection.ifEmpty { listOfNotNull(screen.targetPath) }
+    val sources = selection.ifEmpty { listOfNotNull(screen.targetPath) }
     val source = sources.firstOrNull()
     ActionsScreen(
         items = items,
@@ -520,7 +551,7 @@ private fun ActionsDestination(
                 }
                 ActionId.SELECT -> {
                     if (pickerRequest.isPicker) {
-                        if (screen.selection.isNotEmpty()) {
+                        if (selection.isNotEmpty()) {
                             home.deliverSelection()
                         } else if (source != null) {
                             home.deliver(listOf(source))
@@ -574,6 +605,15 @@ private fun EditNameDestination(
         onDispose { controller.hardwareShortcutsEnabled = true }
     }
     val viewModel: EditNameViewModel = hiltViewModel(key = screen.saveKey())
+    val below = navigator.previous
+    val destination = if (below is Screen.Destination) {
+        hiltViewModel<DestinationViewModel>(key = below.saveKey())
+    } else {
+        null
+    }
+    DisposableEffect(navigator, screen, destination) {
+        onDispose { destination?.refresh() }
+    }
     val saving by viewModel.saving.collectAsStateWithLifecycle()
     val nameError by viewModel.nameError.collectAsStateWithLifecycle()
     val failure by viewModel.failure.collectAsStateWithLifecycle()
@@ -607,32 +647,83 @@ private fun DestinationDestination(
     screen: Screen.Destination,
     navigator: Navigator,
     home: HomeViewModel,
+    selectionStore: SelectionStore,
+    operations: OperationCoordinator,
 ) {
     val viewModel: DestinationViewModel = hiltViewModel(key = screen.saveKey())
-    LaunchedEffect(screen) {
-        viewModel.initialize(screen.startPath, screen.sources, home.roots.value.map { it.path })
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val restored by produceState<List<String>?>(initialValue = null, screen) {
+        value = if (screen.selectionId.isBlank()) screen.sources else selectionStore.read(screen.selectionId)
+    }
+    LaunchedEffect(screen, restored) {
+        restored?.let { viewModel.initialize(it, screen.startPath, home.roots.value.map { it.path }) }
     }
     val currentPath by viewModel.currentPath.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
     val refused by viewModel.refused.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val listingError by viewModel.listingError.collectAsStateWithLifecycle()
     DestinationScreen(
         currentPath = currentPath,
         folders = folders,
         refused = refused,
         error = error,
+        listingError = listingError,
         move = screen.move,
         onOpenFolder = viewModel::open,
         onChooseHere = {
-            if (viewModel.chooseHere()) {
-                navigator.replaceTop(Screen.Operation(screen.sources, currentPath, screen.move))
+            if (!viewModel.chooseHere()) {
+                viewModel.reportFailure(FileOpError.INVALID_TARGET)
+                return@DestinationScreen
+            }
+            val sources = restored
+            if (sources == null) {
+                viewModel.reportFailure(FileOpError.NOT_FOUND)
+                return@DestinationScreen
+            }
+            scope.launch {
+                try {
+                    val id = operations.create(if (screen.move) "MOVE" else "COPY", sources, currentPath)
+                    navigator.replaceTop(Screen.Operation(id))
+                } catch (error: Exception) {
+                    viewModel.reportFailure(error.toError())
+                    Toast.makeText(context, R.string.operation_failed_message, Toast.LENGTH_SHORT).show()
+                }
             }
         },
-        onNewFolder = {
-            navigator.push(Screen.EditName(currentPath, currentName = null, isDirectory = true))
-        },
+        onNewFolder = { navigator.push(Screen.EditName(currentPath, currentName = null, isDirectory = true)) },
         onGoUp = viewModel::goUp,
         onExit = { navigator.pop() },
+    )
+}
+
+@Composable
+private fun ConfirmDeleteDestination(
+    screen: Screen.ConfirmDelete,
+    navigator: Navigator,
+    home: HomeViewModel,
+    selectionStore: SelectionStore,
+    operations: OperationCoordinator,
+) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val restored by produceState<List<String>?>(initialValue = null, screen) {
+        value = if (screen.selectionId.isBlank()) screen.paths else selectionStore.read(screen.selectionId)
+    }
+    ConfirmDeleteScreen(
+        paths = restored.orEmpty(),
+        onConfirm = {
+            restored?.let { sources -> scope.launch {
+                try {
+                    val id = operations.create("DELETE", sources, null)
+                    navigator.replaceTop(Screen.Operation(id))
+                } catch (_: Exception) {
+                    Toast.makeText(context, R.string.operation_failed_message, Toast.LENGTH_SHORT).show()
+                }
+            } }
+        },
+        onDismiss = { navigator.pop() },
     )
 }
 
@@ -643,16 +734,16 @@ private fun OperationDestination(
     home: HomeViewModel,
 ) {
     val viewModel: OperationViewModel = hiltViewModel(key = screen.saveKey())
-    LaunchedEffect(screen) {
-        viewModel.start(screen.sources, screen.destination, screen.move)
-    }
+    LaunchedEffect(screen) { viewModel.start(screen.id) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val operation by viewModel.operation.collectAsStateWithLifecycle()
     OperationScreen(
         state = state,
-        move = screen.move,
-        deleting = screen.destination.isBlank(),
-        onCancel = viewModel::cancel,
+        move = operation?.first ?: false,
+        deleting = operation?.second ?: false,
+        onCancel = { viewModel.cancel(screen.id) },
         onDone = {
+            viewModel.acknowledge(screen.id)
             navigator.popToRoot()
             home.clearSelection()
             home.refresh()
@@ -686,11 +777,15 @@ private fun SearchDestination(
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val searching by viewModel.searching.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+    val truncated by viewModel.truncated.collectAsStateWithLifecycle()
     val scopePath by viewModel.scopePath.collectAsStateWithLifecycle()
     SearchScreen(
         query = query,
         results = results,
         searching = searching,
+        error = error,
+        truncated = truncated,
         scopePath = scopePath,
         onQueryChange = viewModel::setQuery,
         onSubmit = viewModel::runSearch,

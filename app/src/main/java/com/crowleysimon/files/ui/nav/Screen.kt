@@ -1,13 +1,10 @@
 package com.crowleysimon.files.ui.nav
 
+import com.crowleysimon.files.data.SelectionStore
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.UUID
 
-/**
- * Every route in Files. The folder browser itself lives in HomeViewModel so the
- * Recent and Files tabs can keep independent place; these routes are the
- * modal/pushed surfaces around it.
- */
 sealed interface Screen {
     data object Home : Screen
     data class Search(val scopePath: String?) : Screen
@@ -17,112 +14,98 @@ sealed interface Screen {
         val isRoot: Boolean,
         val selection: List<String>,
         val picker: Boolean,
+        val selectionId: String = "",
     ) : Screen
     data class Details(val path: String) : Screen
-    data class EditName(
-        val parentPath: String,
-        val currentName: String?,
-        val isDirectory: Boolean,
-    ) : Screen
+    data class EditName(val parentPath: String, val currentName: String?, val isDirectory: Boolean) : Screen
     data class Destination(
         val sources: List<String>,
         val move: Boolean,
         val startPath: String,
+        val selectionId: String = "",
     ) : Screen
-    data class Operation(
-        val sources: List<String>,
-        val destination: String,
-        val move: Boolean,
-    ) : Screen
-    data class ConfirmDelete(val paths: List<String>) : Screen
+    data class Operation(val id: String) : Screen
+    data class ConfirmDelete(val paths: List<String>, val selectionId: String = "") : Screen
     data object Settings : Screen
     data object Storage : Screen
 }
 
+/** Persist path arrays before navigation. SavedState contains only this miniature route. */
+suspend fun Screen.withDurableSelection(store: SelectionStore): Screen {
+    val paths = when (this) {
+        is Screen.Actions -> selection
+        is Screen.Destination -> sources
+        is Screen.ConfirmDelete -> paths
+        else -> emptyList()
+    }
+    val existing = when (this) {
+        is Screen.Actions -> selectionId
+        is Screen.Destination -> selectionId
+        is Screen.ConfirmDelete -> selectionId
+        else -> ""
+    }
+    if (paths.isEmpty() || existing.isNotEmpty()) return this
+    val id = UUID.randomUUID().toString()
+    store.write(id, paths)
+    return when (this) {
+        is Screen.Actions -> copy(selectionId = id)
+        is Screen.Destination -> copy(selectionId = id)
+        is Screen.ConfirmDelete -> copy(selectionId = id)
+        else -> this
+    }
+}
+
 private fun enc(value: String): String =
-    Base64.getUrlEncoder().withoutPadding()
-        .encodeToString(value.toByteArray(StandardCharsets.UTF_8))
-
-private fun dec(value: String): String =
+    Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(StandardCharsets.UTF_8))
+private fun dec(value: String): String? = runCatching {
+    require(value.length <= 32 * 1024)
     String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
-
-private fun encPaths(paths: List<String>): String = paths.joinToString(",") { enc(it) }
-
-private fun decPaths(value: String): List<String> =
-    value.split(',').filter(String::isNotEmpty).map(::dec)
-
+}.getOrNull()
 private fun bool(value: Boolean): String = if (value) "1" else "0"
-
-private fun parseBool(value: String): Boolean = value == "1"
+private fun parseBool(value: String): Boolean? = when (value) { "1" -> true; "0" -> false; else -> null }
+private fun id(value: String): String = if (value.isEmpty()) "" else {
+    require(value.length <= 64 && value.matches(Regex("[A-Za-z0-9-]+")))
+    value
+}
+private const val VERSION = "v2"
 
 fun Screen.saveKey(): String = when (this) {
-    Screen.Home -> "home"
-    is Screen.Search -> "search:${scopePath?.let(::enc).orEmpty()}"
-    is Screen.Actions -> "actions:${targetPath?.let(::enc).orEmpty()}:${bool(isDirectory)}:" +
-        "${bool(isRoot)}:${encPaths(selection)}:${bool(picker)}"
-    is Screen.Details -> "details:${enc(path)}"
-    is Screen.EditName -> "edit-name:${enc(parentPath)}:" +
+    Screen.Home -> "$VERSION:home"
+    is Screen.Search -> "$VERSION:search:${scopePath?.let(::enc).orEmpty()}"
+    is Screen.Actions -> "$VERSION:actions:${targetPath?.let(::enc).orEmpty()}:${bool(isDirectory)}:" +
+        "${bool(isRoot)}:${id(selectionId)}:${bool(picker)}"
+    is Screen.Details -> "$VERSION:details:${enc(path)}"
+    is Screen.EditName -> "$VERSION:edit-name:${enc(parentPath)}:" +
         "${currentName?.let(::enc).orEmpty()}:${bool(isDirectory)}"
-    is Screen.Destination -> "destination:${encPaths(sources)}:${bool(move)}:${enc(startPath)}"
-    is Screen.Operation -> "operation:${encPaths(sources)}:${enc(destination)}:${bool(move)}"
-    is Screen.ConfirmDelete -> "confirm-delete:${encPaths(paths)}"
-    Screen.Settings -> "settings"
-    Screen.Storage -> "storage"
+    is Screen.Destination -> "$VERSION:destination:${id(selectionId)}:${bool(move)}:${enc(startPath)}"
+    is Screen.Operation -> "$VERSION:operation:${id(id)}"
+    is Screen.ConfirmDelete -> "$VERSION:confirm-delete:${id(selectionId)}"
+    Screen.Settings -> "$VERSION:settings"
+    Screen.Storage -> "$VERSION:storage"
 }
 
-/**
- * Inverse of [saveKey] for [NavigatorSaver]. Null for keys that do not name a
- * screen, so a stale/newer saved stack can be dropped rather than crashing.
- */
-fun screenForKey(key: String): Screen? = when {
-    key == "home" -> Screen.Home
-    key == "settings" -> Screen.Settings
-    key == "storage" -> Screen.Storage
-    key.startsWith("search:") -> {
-        val rest = key.removePrefix("search:")
-        Screen.Search(rest.takeIf(String::isNotEmpty)?.let(::dec))
+fun screenForKey(key: String): Screen? = runCatching {
+    if (key.length > 64 * 1024) return null
+    val parts = key.split(':')
+    if (parts.firstOrNull() != VERSION || parts.size < 2) return null
+    when (parts[1]) {
+        "home" -> Screen.Home.takeIf { parts.size == 2 }
+        "settings" -> Screen.Settings.takeIf { parts.size == 2 }
+        "storage" -> Screen.Storage.takeIf { parts.size == 2 }
+        "search" -> if (parts.size == 3) Screen.Search(dec(parts[2])?.ifEmpty { null }) else null
+        "actions" -> if (parts.size == 7) Screen.Actions(
+            dec(parts[2])?.ifEmpty { null }, parseBool(parts[3]) ?: return null,
+            parseBool(parts[4]) ?: return null, emptyList(), parseBool(parts[6]) ?: return null, id(parts[5]),
+        ) else null
+        "details" -> if (parts.size == 3) dec(parts[2])?.takeIf(String::isNotEmpty)?.let(Screen::Details) else null
+        "edit-name" -> if (parts.size == 5) Screen.EditName(
+            dec(parts[2]) ?: return null, dec(parts[3])?.ifEmpty { null }, parseBool(parts[4]) ?: return null,
+        ) else null
+        "destination" -> if (parts.size == 5) Screen.Destination(
+            emptyList(), parseBool(parts[3]) ?: return null, dec(parts[4]) ?: return null, id(parts[2]),
+        ) else null
+        "operation" -> if (parts.size == 3) id(parts[2]).takeIf(String::isNotEmpty)?.let(Screen::Operation) else null
+        "confirm-delete" -> if (parts.size == 3) Screen.ConfirmDelete(emptyList(), id(parts[2])) else null
+        else -> null
     }
-    key.startsWith("actions:") -> {
-        val parts = key.removePrefix("actions:").split(':')
-        if (parts.size != 5) return null
-        Screen.Actions(
-            targetPath = parts[0].takeIf(String::isNotEmpty)?.let(::dec),
-            isDirectory = parseBool(parts[1]),
-            isRoot = parseBool(parts[2]),
-            selection = decPaths(parts[3]),
-            picker = parseBool(parts[4]),
-        )
-    }
-    key.startsWith("details:") ->
-        key.removePrefix("details:").takeIf(String::isNotEmpty)?.let { Screen.Details(dec(it)) }
-    key.startsWith("edit-name:") -> {
-        val parts = key.removePrefix("edit-name:").split(':')
-        if (parts.size != 3) return null
-        Screen.EditName(
-            parentPath = dec(parts[0]),
-            currentName = parts[1].takeIf(String::isNotEmpty)?.let(::dec),
-            isDirectory = parseBool(parts[2]),
-        )
-    }
-    key.startsWith("destination:") -> {
-        val parts = key.removePrefix("destination:").split(':')
-        if (parts.size != 3) return null
-        Screen.Destination(
-            sources = decPaths(parts[0]),
-            move = parseBool(parts[1]),
-            startPath = dec(parts[2]),
-        )
-    }
-    key.startsWith("operation:") -> {
-        val parts = key.removePrefix("operation:").split(':')
-        if (parts.size != 3) return null
-        Screen.Operation(
-            sources = decPaths(parts[0]),
-            destination = dec(parts[1]),
-            move = parseBool(parts[2]),
-        )
-    }
-    key.startsWith("confirm-delete:") ->
-        Screen.ConfirmDelete(decPaths(key.removePrefix("confirm-delete:")))
-    else -> null
-}
+}.getOrNull()

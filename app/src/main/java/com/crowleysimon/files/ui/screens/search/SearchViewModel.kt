@@ -3,11 +3,14 @@ package com.crowleysimon.files.ui.screens.search
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.crowleysimon.files.data.ListingError
+import com.crowleysimon.files.data.ListingException
 import com.crowleysimon.files.data.FileRepository
 import com.crowleysimon.files.data.SettingsStore
 import com.crowleysimon.files.domain.FileEntry
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +32,10 @@ class SearchViewModel @Inject constructor(
 
     private val _searching = MutableStateFlow(false)
     val searching: StateFlow<Boolean> = _searching.asStateFlow()
+    private val _error = MutableStateFlow<ListingError?>(null)
+    val error: StateFlow<ListingError?> = _error.asStateFlow()
+    private val _truncated = MutableStateFlow(false)
+    val truncated: StateFlow<Boolean> = _truncated.asStateFlow()
 
     private val _scopePath = MutableStateFlow(savedStateHandle.get<String>(KEY_SCOPE))
     val scopePath: StateFlow<String?> = _scopePath.asStateFlow()
@@ -56,6 +63,8 @@ class SearchViewModel @Inject constructor(
         _results.value = emptyList()
         _searching.value = false
         _scopePath.value = null
+        _error.value = null
+        _truncated.value = false
         mimeFilter = listOf("*/*")
         savedStateHandle[KEY_QUERY] = ""
         savedStateHandle.remove<String>(KEY_SCOPE)
@@ -66,19 +75,26 @@ class SearchViewModel @Inject constructor(
         val needle = _query.value.trim()
         if (needle.isEmpty()) {
             _results.value = emptyList()
+            _truncated.value = false
+            _error.value = null
             _searching.value = false
             return
         }
         job = viewModelScope.launch {
             _searching.value = true
-            val settings = settingsStore.settings.first()
-            _results.value = repository.search(
-                query = needle,
-                scopePath = _scopePath.value,
-                mimeFilter = mimeFilter,
-                showHidden = settings.showHidden,
-                limit = 200,
-            )
+            _error.value = null
+            _truncated.value = false
+            try {
+                val settings = settingsStore.settings.first()
+                val result = repository.search(needle, _scopePath.value, mimeFilter, settings.showHidden, 200)
+                _results.value = result.items
+                _truncated.value = result.truncated
+                _error.value = result.error
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: ListingException) {
+                _results.value = emptyList()
+                _error.value = error.reason
+            }
             _searching.value = false
         }
     }

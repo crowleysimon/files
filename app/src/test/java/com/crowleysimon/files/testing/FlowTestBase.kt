@@ -60,5 +60,6 @@ abstract class FlowTestBase {
     protected fun seedFolder(relativePath: String): File =
         File(root, relativePath).apply { mkdirs() }
 
-    protected fun home(): HomeViewModel = HomeViewModel(repository, settings, clock, SavedStateHandle())
+    protected fun home(): HomeViewModel = HomeViewModel(repository, settings, clock, SavedStateHandle(),
+        com.crowleysimon.files.data.SelectionStore(FakeSelectionDao(), Dispatchers.Unconfined))
 }

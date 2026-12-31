@@ -1,14 +1,5 @@
 package com.crowleysimon.files.integration
 
-import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTextReplacement
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.io.File
 import org.junit.Assert.assertFalse
@@ -17,95 +8,82 @@ import org.junit.Test
 
 @HiltAndroidTest
 class MainActivityCrudAndEdgeFlowTest : IntegrationTestBase() {
-
     @Test
     fun actionsMenuOpensDetailsAndBackReturnsToRecent() {
-        waitForText("one.txt")
-        focusHome()
-        dispatchHardware(KeyEvent.KEYCODE_STAR)
-        waitForTag("actions-list")
+        home.awaitEntry("one.txt")
+        home.focus()
+        app.actions.openWithStar()
 
-        composeRule.onNodeWithText("Details", substring = true).performClick()
-        waitForText("one.txt")
-        composeRule.onNodeWithText("Details").assertIsDisplayed()
+        app.actions.openDetails()
+        home.awaitEntry("one.txt")
+        app.actions.assertDetailsDisplayed()
 
-        back()
-        waitForTag("actions-list")
-        back()
-        waitForText("one.txt")
+        app.back()
+        app.actions.awaitOpen()
+        app.back()
+        home.awaitEntry("one.txt")
     }
 
     @Test
     fun renameFileFromActionsPersistsNewNameOnDisk() {
-        waitForText("one.txt")
-        focusHome()
-        dispatchHardware(KeyEvent.KEYCODE_STAR)
-        waitForTag("actions-list")
+        home.awaitEntry("one.txt")
+        home.focus()
+        app.actions.openWithStar()
 
-        composeRule.onNodeWithText("Rename", substring = true).performClick()
-        waitForTag("edit-name-field")
-        composeRule.onNodeWithTag("edit-name-field").performTextReplacement("renamed.txt")
-        composeRule.onNodeWithTag("edit-name-field").performImeAction()
+        app.actions.openRename()
+        app.editName.replaceNameAndSubmit("renamed.txt")
 
-        composeRule.waitUntil(5_000) { File(fixture.root, "renamed.txt").exists() }
+        home.awaitDiskExists(fixture.file("renamed.txt"))
         assertFalse(File(fixture.root, "one.txt").exists())
     }
 
     @Test
     fun deleteConfirmDialogCancelsSafelyAndDeletesWhenConfirmed() {
-        waitForText("one.txt")
-        focusHome()
-        dispatchHardware(KeyEvent.KEYCODE_STAR)
-        waitForTag("actions-list")
+        home.awaitEntry("one.txt")
+        home.focus()
+        app.actions.openWithStar()
 
-        composeRule.onNodeWithText("Delete", substring = true).performClick()
-        waitForText("Cancel")
+        app.actions.openDelete()
+        app.actions.awaitCancelButton()
 
         // Cancel preserves the file on disk and returns to Actions.
-        composeRule.onNodeWithText("Cancel").performClick()
-        composeRule.waitForIdle()
+        app.actions.confirmDialog("Cancel")
+        app.waitForIdle()
         assertTrue(File(fixture.root, "one.txt").exists())
 
         // Re-open Delete from Actions and confirm -> removes file from disk.
-        waitForTag("actions-list")
-        composeRule.onNodeWithText("Delete", substring = true).performClick()
-        waitForText("Cancel")
-        composeRule.onNodeWithText("Delete").performClick()
+        app.actions.awaitOpen()
+        app.actions.openDelete()
+        app.actions.awaitCancelButton()
+        app.actions.confirmDialog("Delete")
 
-        waitForGoneText("one.txt")
+        home.awaitDiskDeleted(fixture.one)
+        home.awaitEntryGone("one.txt")
         assertFalse(File(fixture.root, "one.txt").exists())
     }
 
     @Test
     fun filesTabRootActionsOpensSettingsAndCreatesNewFolder() {
-        waitForText("one.txt")
-        focusHome()
-        pressHome(Key.DirectionRight)
-        waitForText("Documents")
+        home.awaitEntry("one.txt")
+        home.switchToFilesTab()
+        home.awaitEntry("Documents")
 
         // * on Files storage root offers Settings.
-        dispatchHardware(KeyEvent.KEYCODE_STAR)
-        waitForTag("actions-list")
-        composeRule.onNodeWithText("Settings", substring = true).performClick()
-        waitForText("Settings")
-        back()
-        waitForTag("actions-list")
-        back()
-        waitForText("Documents")
+        app.actions.openWithStar()
+        app.actions.openSettings()
+        app.settings.awaitOpen()
+        app.back()
+        app.actions.awaitOpen()
+        app.back()
+        home.awaitEntry("Documents")
 
         // Enter Documents folder, then * -> New folder creates a real directory on disk.
-        composeRule.onNodeWithText("Documents").performClick()
-        waitForText("note.md")
-        dispatchHardware(KeyEvent.KEYCODE_STAR)
-        waitForTag("actions-list")
-        composeRule.onNodeWithText("New folder", substring = true).performClick()
-        waitForTag("edit-name-field")
-        composeRule.onNodeWithTag("edit-name-field").performTextReplacement("ArchiveFolder")
-        composeRule.onNodeWithTag("edit-name-field").performImeAction()
+        home.openFolderByClick("Documents", expectedEntry = "note.md")
+        app.actions.openWithStar()
+        app.actions.openNewFolder()
+        app.editName.replaceNameAndSubmit("ArchiveFolder")
 
-        composeRule.waitUntil(5_000) {
-            fixture.root.walk().any { it.name == "ArchiveFolder" && it.isDirectory }
-        }
+        home.awaitDirectoryCreated(fixture.root, "ArchiveFolder")
     }
 
     @Test
@@ -115,12 +93,11 @@ class MainActivityCrudAndEdgeFlowTest : IntegrationTestBase() {
         messy.setLastModified(System.currentTimeMillis() + 60_000L)
 
         // Switch tabs to trigger a fresh directory scan.
-        waitForText("one.txt")
-        focusHome()
-        pressHome(Key.DirectionRight)
-        waitForText("Documents")
-        composeRule.onNodeWithText("Documents").performClick()
-        back()
-        waitForText("café — notes (0).txt")
+        home.awaitEntry("one.txt")
+        home.switchToFilesTab()
+        home.awaitEntry("Documents")
+        home.clickEntry("Documents")
+        app.back()
+        home.awaitEntry("café — notes (0).txt")
     }
 }

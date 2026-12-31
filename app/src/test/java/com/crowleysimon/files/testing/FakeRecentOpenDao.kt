@@ -10,20 +10,26 @@ class FakeRecentOpenDao : RecentOpenDao {
     val rows = mutableListOf<RecentOpenEntity>()
     private val state = MutableStateFlow<List<RecentOpenEntity>>(emptyList())
 
-    override suspend fun upsert(entity: RecentOpenEntity) {
-        rows.removeAll { it.path == entity.path }
-        rows += entity
+    override suspend fun upsert(entity: RecentOpenEntity) = upsertAll(listOf(entity))
+
+    override suspend fun upsertAll(entities: List<RecentOpenEntity>) {
+        entities.forEach { entity ->
+            rows.removeAll { it.path == entity.path }
+            rows += entity
+        }
+        prune()
         publish()
     }
 
     override fun allFlow(): Flow<List<RecentOpenEntity>> = state
+    override suspend fun all(): List<RecentOpenEntity> = sorted()
+    override suspend fun recent(limit: Int, offset: Int): List<RecentOpenEntity> = sorted().drop(offset).take(limit)
+    override suspend fun top(limit: Int): List<RecentOpenEntity> = recent(limit, 0)
+    override suspend fun pathsForCleanup(limit: Int): List<String> = top(limit).map { it.path }
+    override suspend fun deletePaths(paths: Collection<String>) { rows.removeAll { it.path in paths }; publish() }
+    override suspend fun prune(maxRows: Int) { sorted().drop(maxRows).forEach { rows.remove(it) } }
 
-    override suspend fun all(): List<RecentOpenEntity> = rows.sortedByDescending(RecentOpenEntity::openedAt)
-
-    override suspend fun delete(path: String) {
-        rows.removeAll { it.path == path }
-        publish()
-    }
+    override suspend fun delete(path: String) { rows.removeAll { it.path == path }; publish() }
 
     override suspend fun rename(oldPath: String, newPath: String) {
         val existing = rows.firstOrNull { it.path == oldPath } ?: return
@@ -45,12 +51,8 @@ class FakeRecentOpenDao : RecentOpenDao {
         publish()
     }
 
-    override suspend fun clear() {
-        rows.clear()
-        publish()
-    }
+    override suspend fun clear() { rows.clear(); publish() }
 
-    private fun publish() {
-        state.value = rows.sortedByDescending(RecentOpenEntity::openedAt)
-    }
+    private fun sorted() = rows.sortedByDescending(RecentOpenEntity::openedAt)
+    private fun publish() { state.value = sorted() }
 }

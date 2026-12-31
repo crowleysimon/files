@@ -75,6 +75,7 @@ data class HomeUiState(
     val selectionMode: Boolean = false,
     val loading: Boolean = false,
     val picker: PickerRequest = PickerRequest(),
+    val errorText: String? = null,
 )
 
 @Composable
@@ -366,7 +367,14 @@ fun HomeScreen(
                     }
                 },
         ) {
-            if (state.loading && rows.isEmpty()) {
+            if (state.errorText != null) {
+                Text(
+                    text = state.errorText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(12.dp),
+                )
+            } else if (state.loading && rows.isEmpty()) {
                 Text(
                     text = stringResource(R.string.home_loading),
                     style = MaterialTheme.typography.bodyMedium,

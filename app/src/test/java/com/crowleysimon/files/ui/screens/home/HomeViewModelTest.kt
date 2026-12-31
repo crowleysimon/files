@@ -45,6 +45,7 @@ class HomeViewModelTest {
     private lateinit var media: FakeMediaStoreRecentSource
     private lateinit var opens: FakeRecentOpenDao
     private lateinit var settings: FakeSettingsStore
+    private lateinit var selections: com.crowleysimon.files.data.SelectionStore
     private lateinit var viewModel: HomeViewModel
 
     private val clock = Clock.fixed(Instant.parse("2026-10-19T12:00:00Z"), ZoneOffset.UTC)
@@ -62,6 +63,7 @@ class HomeViewModelTest {
         media = FakeMediaStoreRecentSource()
         opens = FakeRecentOpenDao()
         settings = FakeSettingsStore()
+        selections = com.crowleysimon.files.data.SelectionStore(com.crowleysimon.files.testing.FakeSelectionDao(), Dispatchers.Unconfined)
         viewModel = newViewModel()
     }
 
@@ -77,6 +79,7 @@ class HomeViewModelTest {
             settingsStore = settings,
             clock = clock,
             savedStateHandle = handle,
+            selections = selections,
         )
 
     @After

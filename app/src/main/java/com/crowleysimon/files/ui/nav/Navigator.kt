@@ -9,6 +9,9 @@ class Navigator(initialStack: List<Screen> = listOf(Screen.Home)) {
         addAll(initialStack.ifEmpty { listOf(Screen.Home) })
     }
 
+    /** Optional durable-route preparation supplied by FilesRoot; absent in isolated tests. */
+    var beforePush: ((Screen, (Screen) -> Unit) -> Unit)? = null
+
     /** Called for every route removed from the stack so its saveable state can be evicted. */
     var onScreenRemoved: ((Screen) -> Unit)? = null
 
@@ -17,6 +20,14 @@ class Navigator(initialStack: List<Screen> = listOf(Screen.Home)) {
     val canGoBack: Boolean get() = stack.size > 1
 
     fun push(screen: Screen) {
+        beforePush?.let { prepare ->
+            prepare(screen, ::pushPrepared)
+            return
+        }
+        pushPrepared(screen)
+    }
+
+    private fun pushPrepared(screen: Screen) {
         if (stack.last() == screen) return
         stack.add(screen)
     }
